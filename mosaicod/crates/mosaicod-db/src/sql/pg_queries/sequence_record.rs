@@ -281,7 +281,6 @@ pub async fn sequence_create(
 #[cfg(test)]
 mod tests {
     use mosaicod_core::types::MetadataBlob;
-    use mosaicod_marshal as marshal;
     use sqlx::Pool;
 
     use super::*;
@@ -314,8 +313,10 @@ mod tests {
     async fn test_create_with_metadata(pool: Pool<DatabaseType>) {
         let database = testing::Database::new(pool);
 
-        let metadata =
-            marshal::JsonMetadataBlob::try_from_str(r#"{"key": "value", "key2": 100}"#).unwrap();
+        let metadata = mosaicod_core::types::JsonMetadataBlob::try_from_str(
+            r#"{"key": "value", "key2": 100}"#,
+        )
+        .unwrap();
 
         let record = sequence_create(
             &mut database.connection(),

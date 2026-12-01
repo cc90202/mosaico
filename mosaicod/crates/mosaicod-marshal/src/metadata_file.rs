@@ -3,9 +3,10 @@
 //! sidecar files.
 
 use mosaicod_core::types;
+use mosaicod_core::types::JsonMetadataBlob;
 use serde::{Deserialize, Serialize};
 
-use super::{Format, JsonMetadataBlob};
+use super::Format;
 
 type Error = types::MetadataError;
 

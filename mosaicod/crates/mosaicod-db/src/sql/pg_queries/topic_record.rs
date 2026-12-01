@@ -1,5 +1,4 @@
 use mosaicod_core::types;
-use mosaicod_marshal as marshal;
 use mosaicod_query as query;
 use sqlx::{Row, postgres::PgRow};
 use tracing::{trace, warn};
@@ -234,7 +233,7 @@ pub async fn topic_update_ontology_tag(
 pub async fn topic_update_user_metadata(
     exe: &mut impl AsExec,
     loc: &types::TopicLocator,
-    user_metadata: marshal::JsonMetadataBlob,
+    user_metadata: mosaicod_core::types::JsonMetadataBlob,
 ) -> Result<schema::TopicRecord, Error> {
     trace!("updating user_metadata for `{}`", loc);
     let metadata = serde_json::to_value(user_metadata)?;
@@ -493,7 +492,6 @@ mod tests {
     use std::collections::HashMap;
 
     use mosaicod_core::types::MetadataBlob;
-    use mosaicod_marshal as marshal;
     use sqlx::Pool;
 
     use super::*;
@@ -503,7 +501,7 @@ mod tests {
     async fn setup_fake_db(database: crate::Database) {
         let mut cx = database.connection();
 
-        let metadata = marshal::JsonMetadataBlob::try_from_str(
+        let metadata = mosaicod_core::types::JsonMetadataBlob::try_from_str(
             r#"{"key1": ["value", "value2", "val3"], "key3": { "key4": "value1" }, "key4": "value2", "key5": 200 }"#,
         )
             .unwrap();
@@ -524,7 +522,7 @@ mod tests {
         .await
         .unwrap();
 
-        let metadata = marshal::JsonMetadataBlob::try_from_str(
+        let metadata = mosaicod_core::types::JsonMetadataBlob::try_from_str(
             r#"{"key1": "value1", "key2": 100, "key3": { "key4": "value2", "key5": 100 }}"#,
         )
         .unwrap();
@@ -541,7 +539,7 @@ mod tests {
         .await
         .unwrap();
 
-        let metadata = marshal::JsonMetadataBlob::try_from_str(
+        let metadata = mosaicod_core::types::JsonMetadataBlob::try_from_str(
             r#"{"key1": "value1", "key3": { "key4": "value2" }, "key4": "value2", "key5": 100, "key6": true }"#,
         )
             .unwrap();
@@ -559,7 +557,7 @@ mod tests {
         .unwrap();
 
         // Create second sequence.
-        let metadata = marshal::JsonMetadataBlob::try_from_str(
+        let metadata = mosaicod_core::types::JsonMetadataBlob::try_from_str(
             r#"{"key1": ["value", "val", "val2"], "key3": { "key4": "value1", "key8": true }, "key4": "value2", "key5": 100 }"#,
         )
             .unwrap();
@@ -580,7 +578,7 @@ mod tests {
         .await
         .unwrap();
 
-        let metadata = marshal::JsonMetadataBlob::try_from_str(
+        let metadata = mosaicod_core::types::JsonMetadataBlob::try_from_str(
             r#"{"key1": "value1", "key2": [ {"key1": 4, "key6": 5}, {"key3": false, "key4": "value"} ], "key3": { "key4": "value2", "key5": { "key6": "value6", "key7": [ 1, 3, 6 ], "key1": "value1" } }, "key4": "value2", "key6": 1 }"#,
         )
             .unwrap();

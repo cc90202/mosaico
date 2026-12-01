@@ -1,5 +1,3 @@
-use crate::types;
-
 /// A trait for errors that can be safely exposed to external clients.
 ///
 /// `PublicError` serves as a translation layer between internal system failures
@@ -213,7 +211,7 @@ impl Error {
         Self(ErrorKind::BadUuid(uuid))
     }
 
-    pub fn bad_timestamp_range(ts_range: types::TimestampRange) -> Self {
+    pub fn bad_timestamp_range(ts_range: impl std::fmt::Display) -> Self {
         Self(ErrorKind::BadTimestampRange(ts_range.to_string()))
     }
 

@@ -11,9 +11,9 @@ use tracing::trace;
 use super::{Context, session, topic};
 
 /// Define sequence metadata type contaning json user metadata.
-pub type SequenceUserMetadata = marshal::JsonMetadataBlob;
+pub type SequenceUserMetadata = mosaicod_core::types::JsonMetadataBlob;
 
-pub type SequenceMetadata = types::SequenceMetadata<marshal::JsonMetadataBlob>;
+pub type SequenceMetadata = types::SequenceMetadata<mosaicod_core::types::JsonMetadataBlob>;
 
 #[derive(Debug)]
 pub struct SequenceInfo {
@@ -258,7 +258,7 @@ mod tests {
             "weather": "sunny"
         }"#;
         dbg!(&mdata);
-        let mdata = marshal::JsonMetadataBlob::try_from_str(mdata).unwrap();
+        let mdata = mosaicod_core::types::JsonMetadataBlob::try_from_str(mdata).unwrap();
 
         let seq_locator = "test_sequence".parse().unwrap();
 

@@ -1,5 +1,4 @@
 use mosaicod_core::types;
-use mosaicod_marshal as marshal;
 use tracing::error;
 
 #[derive(Debug, Clone)]
@@ -61,7 +60,7 @@ impl TopicRecord {
             .ok()
     }
 
-    pub fn user_metadata(&self) -> Option<marshal::JsonMetadataBlob> {
+    pub fn user_metadata(&self) -> Option<mosaicod_core::types::JsonMetadataBlob> {
         self.user_metadata.clone().map(Into::into)
     }
 

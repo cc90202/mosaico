@@ -2,7 +2,7 @@
 use mosaicod_core::types::{self, MetadataBlob};
 use mosaicod_facade as facade;
 use mosaicod_grpc_common as grpc_common;
-use mosaicod_marshal::{self as marshal, ActionResponse};
+use mosaicod_marshal::ActionResponse;
 use tracing::{info, trace, warn};
 
 /// Creates a new sequence with the given name and metadata.
@@ -19,7 +19,9 @@ pub(crate) async fn create(
     let user_mdata = if user_metadata.is_empty() {
         None
     } else {
-        Some(marshal::JsonMetadataBlob::try_from_slice(user_metadata)?)
+        Some(mosaicod_core::types::JsonMetadataBlob::try_from_slice(
+            user_metadata,
+        )?)
     };
 
     // No sequence record was found, let's write it

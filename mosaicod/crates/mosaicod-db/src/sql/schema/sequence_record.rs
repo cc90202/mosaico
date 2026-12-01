@@ -9,7 +9,6 @@
 //! them to be executed directly against a connection pool or within a transaction.
 
 use mosaicod_core::types;
-use mosaicod_marshal as marshal;
 
 #[derive(Debug, PartialEq)]
 pub struct SequenceRecord {
@@ -33,7 +32,7 @@ impl SequenceRecord {
         types::Timestamp::from(self.creation_unix_tstamp)
     }
 
-    pub fn user_metadata(&self) -> Option<marshal::JsonMetadataBlob> {
+    pub fn user_metadata(&self) -> Option<mosaicod_core::types::JsonMetadataBlob> {
         self.user_metadata.clone().map(Into::into)
     }
 

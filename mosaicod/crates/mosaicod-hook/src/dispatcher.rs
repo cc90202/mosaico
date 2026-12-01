@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use mosaicod_core::types;
 use mosaicod_db as db;
-use mosaicod_marshal as marshal;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
@@ -12,7 +11,7 @@ use tracing::{debug, warn};
 use crate::delivery::{Policy, build_client, run_worker};
 
 /// An event, with JSON user metadata.
-pub type Event = types::HookEvent<marshal::JsonMetadataBlob>;
+pub type Event = types::HookEvent<mosaicod_core::types::JsonMetadataBlob>;
 
 /// The worker couldn't be started.
 #[derive(Debug, thiserror::Error)]

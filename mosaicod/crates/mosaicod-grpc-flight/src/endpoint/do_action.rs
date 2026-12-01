@@ -10,7 +10,7 @@ use mosaicod_hook as hook;
 use mosaicod_marshal::{self as marshal, ActionRequest, requests, timestamp_range_from_proto};
 
 use super::actions::{misc, query as query_action, sequence, session, topic};
-use crate::flight::{DoActionStream, IntoStream};
+use crate::stream::{DoActionStream, IntoStream};
 
 pub struct DoActionContext {
     pub(crate) inner: facade::Context,

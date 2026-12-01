@@ -16,9 +16,10 @@ use tracing::{trace, warn};
 use super::{Context, Error};
 
 /// Define topic metadata type containing JSON user metadata.
-pub type TopicMetadata = types::TopicMetadata<marshal::JsonMetadataBlob>;
-pub type TopicOntologyMetadata = types::TopicOntologyMetadata<marshal::JsonMetadataBlob>;
-pub type TopicInfo = types::TopicInfo<marshal::JsonMetadataBlob>;
+pub type TopicMetadata = types::TopicMetadata<mosaicod_core::types::JsonMetadataBlob>;
+pub type TopicOntologyMetadata =
+    types::TopicOntologyMetadata<mosaicod_core::types::JsonMetadataBlob>;
+pub type TopicInfo = types::TopicInfo<mosaicod_core::types::JsonMetadataBlob>;
 
 #[derive(Debug)]
 pub struct TopicStreamingReadParams {

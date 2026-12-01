@@ -16,7 +16,7 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tracing::{debug, info, trace, warn};
 
-use crate::flight::DoActionStream;
+use crate::stream::DoActionStream;
 
 const MAX_BUFFER_CHANNEL_SIZE: usize = 128;
 
@@ -35,7 +35,9 @@ pub async fn create(
     let user_mdata = if user_metadata.is_empty() {
         None
     } else {
-        Some(marshal::JsonMetadataBlob::try_from_slice(user_metadata)?)
+        Some(mosaicod_core::types::JsonMetadataBlob::try_from_slice(
+            user_metadata,
+        )?)
     };
 
     let received_session_uuid: types::Uuid = session_uuid

@@ -3,6 +3,9 @@
 mod metadata_blob;
 pub use metadata_blob::*;
 
+mod json_metadata_blob;
+pub use json_metadata_blob::*;
+
 mod time;
 pub use time::*;
 

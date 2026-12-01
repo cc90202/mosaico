@@ -1,9 +1,10 @@
 //! JSON projection of [`types::HookEvent`]: the body mosaicod `POST`s to hooks.
 
 use mosaicod_core::types;
+use mosaicod_core::types::JsonMetadataBlob;
 use serde::Serialize;
 
-use super::{Error, JsonMetadataBlob};
+use super::Error;
 
 /// The body of a hook request:
 ///

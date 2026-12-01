@@ -14,3 +14,6 @@ mod endpoint;
 
 mod flight;
 pub use flight::*;
+
+mod stream;
+pub use stream::*;
