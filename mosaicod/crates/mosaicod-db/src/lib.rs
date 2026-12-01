@@ -1,6 +1,6 @@
 mod core;
-pub use core::{AsExec, Config, Cx, Database, DatabaseType, RowLocking, Tx};
 pub(crate) use core::UNREGISTERED;
+pub use core::{AsExec, Config, Cx, Database, DatabaseType, RowLocking, Tx};
 
 mod error;
 pub use error::Error;

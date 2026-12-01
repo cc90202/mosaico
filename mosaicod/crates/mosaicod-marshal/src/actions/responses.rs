@@ -27,7 +27,9 @@ fn notification_item<L: Locator>(value: types::Notification<L>) -> ResponseNotif
 
 pub use mosaicod_proto::v1::responses::NotificationList;
 
-pub(crate) fn notification_list<L: Locator>(value: Vec<types::Notification<L>>) -> NotificationList {
+pub(crate) fn notification_list<L: Locator>(
+    value: Vec<types::Notification<L>>,
+) -> NotificationList {
     NotificationList {
         notifications: value.into_iter().map(notification_item).collect(),
     }
@@ -79,7 +81,10 @@ pub use mosaicod_proto::v1::responses::ServerInfo;
 /// one cluster per line, identified by a progressive `id` and bounded by ts.
 pub use mosaicod_proto::v1::responses::TopicFilterClusterize;
 
-pub(crate) fn server_info(version: &str, config: ServerConfig) -> Result<ServerInfo, semver::Error> {
+pub(crate) fn server_info(
+    version: &str,
+    config: ServerConfig,
+) -> Result<ServerInfo, semver::Error> {
     let parsed = semver::Version::parse(version)?;
 
     Ok(ServerInfo {
