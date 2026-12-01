@@ -64,7 +64,7 @@ pub(super) mod internal {
     ///
     /// Note: please use this function instead of [`status`] if you need to call it internally
     /// (from another function in this module that already has an active transaction).
-    pub async fn status(topic_record: &db::TopicRecord) -> Result<Status> {
+    pub fn status(topic_record: &db::TopicRecord) -> Result<Status> {
         if topic_record.path_in_store().is_none() {
             debug_assert!(topic_record.completion_timestamp().is_none());
             return Ok(Status::Empty);
@@ -106,7 +106,7 @@ pub(super) mod internal {
 
         Ok(TopicTimeWindowInfo {
             row_count: row_count as u64,
-            timestamp_range: timestamp_range.unwrap_or(types::TimestampRange::unbounded()),
+            timestamp_range: timestamp_range.unwrap_or_else(types::TimestampRange::unbounded),
         })
     }
 
@@ -127,7 +127,7 @@ pub(super) mod internal {
             // stored, but the topic is not finalized yet.
             topic_record
                 .timestamp_range()
-                .unwrap_or(types::TimestampRange::unbounded())
+                .unwrap_or_else(types::TimestampRange::unbounded)
         };
 
         let data_info = types::TopicDataInfo {
@@ -215,7 +215,9 @@ pub(super) mod internal {
         let params = default::params();
 
         // Guard in case of average 0 to avoid panic
-        let avg_bytes_per_row = (stats.avg_bytes_per_row as usize).max(1);
+        let avg_bytes_per_row = usize::try_from(stats.avg_bytes_per_row)
+            .unwrap_or(usize::MAX)
+            .max(1);
         let batch_size = params.grpc_target_encode_message_size.value / avg_bytes_per_row;
 
         Ok(Some(batch_size.clamp(1, params.max_batch_size.value.get())))
@@ -275,7 +277,7 @@ pub async fn try_create(
     let record = db::topic_create(
         &mut tx,
         locator,
-        session_uuid.clone(),
+        *session_uuid,
         &ontology_metadata.ontology_tag,
         &ontology_metadata.serialization_format.to_string(),
         None,
@@ -375,7 +377,7 @@ pub async fn writer(
     }
 
     // Precondition: check if topic has already been finalized or if someone else is already uploading data.
-    let topic_status = internal::status(&topic_record).await?;
+    let topic_status = internal::status(&topic_record)?;
     match topic_status {
         Status::Empty => (),
         Status::Uploading => Err(core::Error::topic_upload_in_progress(locator.to_string()))?,
@@ -416,7 +418,7 @@ pub async fn writer(
                     db::Error::NotFound => core::Error::not_found(locator.to_string()),
                     _ => e.error(),
                 })?;
-        let topic_status = internal::status(&topic_record).await?;
+        let topic_status = internal::status(&topic_record)?;
         match topic_status {
             Status::Empty => Err(core::Error::internal(Some(format!(
                 "can't set path_in_store for topic {locator}.\
@@ -552,7 +554,7 @@ pub async fn streaming_read_prepare(
         })?;
 
     // If topic is empty (no data has been loaded yet), do_get must fail.
-    let topic_status = internal::status(&topic_record).await?;
+    let topic_status = internal::status(&topic_record)?;
 
     if topic_status == Status::Empty {
         Err(core::Error::missing_doput(locator.to_string()))?
@@ -561,11 +563,9 @@ pub async fn streaming_read_prepare(
     // Here path_in_store should be already set and available,
     // otherwise the check on the topic status should have failed.
     // That's why an internal error is returned.
-    let path_in_store = topic_record
-        .path_in_store()
-        .ok_or(core::error::Error::internal(Some(format!(
-            "Path in store not set for topic {locator}"
-        ))))?;
+    let path_in_store = topic_record.path_in_store().ok_or_else(|| {
+        core::error::Error::internal(Some(format!("Path in store not set for topic {locator}")))
+    })?;
 
     Ok(TopicStreamingReadParams {
         metadata: internal::metadata(&mut cx, &topic_record).await?,
@@ -654,7 +654,7 @@ impl HandleWriter {
         db::topic_update_index_timestamp_range(&mut tx, &topic_locator, ts_range).await?;
 
         // Check if topic has already been uploaded and finalized.
-        if let Status::Finalized = internal::status(&topic_record).await? {
+        if let Status::Finalized = internal::status(&topic_record)? {
             Err(core::Error::topic_already_finalized(
                 topic_locator.to_string(),
             ))?;

@@ -4,7 +4,7 @@ use std::str::FromStr;
 ///
 /// This struct simplifies UUID creation and validation within the Mosaico ecosystem.
 /// It defaults to creating a v4 UUID.
-#[derive(PartialEq, Eq, Hash, Debug, Clone)]
+#[derive(PartialEq, Eq, Hash, Debug, Clone, Copy)]
 pub struct Uuid(uuid::Uuid);
 
 impl Default for Uuid {

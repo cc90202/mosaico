@@ -53,7 +53,9 @@ impl TryFrom<ApiKeyRecord> for types::ApiKey {
 
         Ok(Self {
             key: types::auth::Token::from_bytes(payload, fingerprint),
-            permission: (value.permissions as u8).try_into()?,
+            permission: u8::try_from(value.permissions)
+                .map_err(|_| types::auth::ApiKeyError::InvalidIntToPermissionCast)?
+                .try_into()?,
             description: value.description,
             created_at: value.creation_unix_timestamp.into(),
             expires_at: value.expiration_unix_timestamp.map(Into::into),

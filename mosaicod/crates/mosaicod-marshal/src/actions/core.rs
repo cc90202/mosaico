@@ -273,7 +273,7 @@ impl ActionResponse {
     }
 
     pub fn session_create(
-        session_locator: core::types::SessionLocator,
+        session_locator: &core::types::SessionLocator,
         session_uuid: core::types::Uuid,
     ) -> Self {
         Self::SessionCreate(responses::SessionCreate {

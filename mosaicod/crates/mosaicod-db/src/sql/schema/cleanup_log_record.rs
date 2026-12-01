@@ -20,6 +20,10 @@ pub struct CleanupLogRecord {
 }
 
 impl CleanupLogRecord {
+    #[expect(
+        clippy::panic,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn start_datetime(&self) -> chrono::DateTime<chrono::Utc> {
         chrono::DateTime::from_timestamp(self.start_unix_tstamp_secs, 0).unwrap_or_else(|| {
             panic!(
@@ -29,6 +33,10 @@ impl CleanupLogRecord {
         })
     }
 
+    #[expect(
+        clippy::panic,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn end_datetime(&self) -> Option<chrono::DateTime<chrono::Utc>> {
         self.end_unix_tstamp_secs.map(|t| {
             chrono::DateTime::from_timestamp(t, 0).unwrap_or_else(|| {
@@ -37,6 +45,10 @@ impl CleanupLogRecord {
         })
     }
 
+    #[expect(
+        clippy::panic,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn marked_folders(&self) -> Vec<String> {
         serde_json::from_value(self.marked_folders.clone()).unwrap_or_else(|e| {
             panic!(
@@ -46,6 +58,10 @@ impl CleanupLogRecord {
         })
     }
 
+    #[expect(
+        clippy::panic,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn unmarked_folders(&self) -> Vec<String> {
         serde_json::from_value(self.unmarked_folders.clone()).unwrap_or_else(|e| {
             panic!(
@@ -55,6 +71,10 @@ impl CleanupLogRecord {
         })
     }
 
+    #[expect(
+        clippy::panic,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn deleted_folders(&self) -> Vec<String> {
         serde_json::from_value(self.deleted_folders.clone()).unwrap_or_else(|e| {
             panic!(
@@ -64,6 +84,10 @@ impl CleanupLogRecord {
         })
     }
 
+    #[expect(
+        clippy::panic,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn failed_folders(&self) -> Vec<(String, String)> {
         serde_json::from_value(self.failed_folders.clone()).unwrap_or_else(|e| {
             panic!(

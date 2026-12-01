@@ -14,8 +14,13 @@ pub fn load() {
 /// # Panics
 ///
 /// If `builder` fails to build.
+#[expect(
+    clippy::expect_used,
+    reason = "testing helper: an invalid testing configuration is a bug in the test setup"
+)]
 fn set_config(builder: ConfigBuilder) {
     if CONFIG.get().is_none() {
-        let _ = crate::set_config(builder.build(None).expect("invalid testing configuration"));
+        // Another test thread may set the configuration first: that one is kept.
+        crate::set_config(builder.build(None).expect("invalid testing configuration")).ok();
     }
 }

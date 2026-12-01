@@ -248,7 +248,7 @@ impl Builder {
 
         Store::try_from_s3_store(
             self.endpoint,
-            self.bucket,
+            &self.bucket,
             self.region,
             access_key,
             secret_key,
@@ -286,6 +286,7 @@ pub type StoreRef = Arc<Store>;
 
 impl Store {
     /// Create a new store configured to work with the local filesystem.
+    #[expect(clippy::unwrap_used, reason = "`file://` is a valid URL")]
     fn try_from_filesystem(path: impl AsRef<std::path::Path>) -> Result<Self, Error> {
         // Create the directory structure if not existing
         std::fs::create_dir_all(&path).map_err(|e| {
@@ -313,7 +314,7 @@ impl Store {
     /// Create a new store configured to work with an s3-compatible system.
     fn try_from_s3_store(
         endpoint: url::Url,
-        bucket: String,
+        bucket: &str,
         region: Option<String>,
         access_key: Option<String>,
         secret_key: Option<String>,
@@ -331,7 +332,7 @@ impl Store {
         // Setup connection with object storage service
         let mut s3_builder = AmazonS3Builder::new()
             .with_endpoint(endpoint.to_string())
-            .with_bucket_name(&bucket)
+            .with_bucket_name(bucket)
             .with_allow_http(true);
 
         if let (Some(access_key), Some(secret_key)) = (access_key, secret_key) {
@@ -459,7 +460,7 @@ impl Store {
         match head_res {
             Ok(head) => Ok(Some(ObjectMeta {
                 last_modified: head.last_modified,
-                size: head.size as usize,
+                size: usize::try_from(head.size).unwrap_or(usize::MAX),
             })),
             Err(object_store::Error::NotFound { .. }) => Ok(None),
             Err(e) => Err(e)?,

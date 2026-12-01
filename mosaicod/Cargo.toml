@@ -60,7 +60,7 @@ unnested_or_patterns = "warn"
 unused_async = "warn"
 use_self = "warn"
 ignore_without_reason = "warn"
-# Copies and by-value/by-reference passing, beyond the Filament set.
+# Copies and by-value/by-reference passing.
 redundant_clone = "warn"
 implicit_clone = "warn"
 cloned_instead_of_copied = "warn"

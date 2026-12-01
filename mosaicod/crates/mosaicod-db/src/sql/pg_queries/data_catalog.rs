@@ -225,7 +225,10 @@ pub async fn chunks_from_filters(
         r = bind_value(r, v);
     }
 
-    let r = r.map(cast_chunk_data).fetch_all(exec.as_exec()).await?;
+    let r = r
+        .map(|row| cast_chunk_data(&row))
+        .fetch_all(exec.as_exec())
+        .await?;
     r.into_iter().collect()
 }
 
@@ -358,7 +361,7 @@ async fn field_stats_kind(
     })
 }
 
-fn cast_chunk_data(row: PgRow) -> Result<schema::ChunkRecord, Error> {
+fn cast_chunk_data(row: &PgRow) -> Result<schema::ChunkRecord, Error> {
     Ok(schema::ChunkRecord {
         chunk_id: row.try_get("chunk_id")?,
         chunk_uuid: row.try_get("chunk_uuid")?,

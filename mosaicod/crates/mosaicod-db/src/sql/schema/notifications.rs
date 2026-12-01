@@ -43,6 +43,10 @@ impl SequenceNotificationRecord {
         }
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn notification_type(&self) -> types::NotificationType {
         // Here we use unwrap since we assume that if `SequenceNotification` is
         // constructed correctly there is always a conversion from str to `NotificationType`
@@ -97,6 +101,10 @@ impl TopicNotificationRecord {
         }
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn notification_type(&self) -> types::NotificationType {
         types::NotificationType::from_str(&self.notification_type).unwrap()
     }

@@ -107,6 +107,10 @@ impl<W> ChunkWriter<W> {
     }
 
     /// Finalize the writing process of a single chunk.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "`&mut` keeps the future `Send`: the path provider is not `Sync`"
+    )]
     async fn store<A>(&mut self, buffer: Vec<u8>) -> Result<std::path::PathBuf, Error>
     where
         A: traits::AsyncWriteToPath,

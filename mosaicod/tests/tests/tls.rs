@@ -13,7 +13,7 @@ async fn test_tls_with_valid_cert(pool: sqlx::Pool<db::DatabaseType>) -> sqlx::R
         .build()
         .await;
 
-    let res = server.is_shutdown().await;
+    let res = server.is_shutdown();
     assert!(!res);
 
     let mut client = common::ClientBuilder::new(common::HOST, server.port())
@@ -37,7 +37,7 @@ async fn test_tls_server_with_invalid_cert(pool: sqlx::Pool<db::DatabaseType>) -
         .build()
         .await;
 
-    let res = server.is_shutdown().await;
+    let res = server.is_shutdown();
     assert!(res);
     Ok(())
 }
@@ -49,7 +49,7 @@ async fn test_tls_server_with_no_cert(pool: sqlx::Pool<db::DatabaseType>) -> sql
         .build()
         .await;
 
-    let res = server.is_shutdown().await;
+    let res = server.is_shutdown();
     assert!(res);
     Ok(())
 }
@@ -76,7 +76,7 @@ async fn test_tls_client_with_invalid_cert(pool: sqlx::Pool<db::DatabaseType>) {
         .build()
         .await;
 
-    let res = server.is_shutdown().await;
+    let res = server.is_shutdown();
     assert!(!res);
 
     let _client = common::ClientBuilder::new(common::HOST, server.port())

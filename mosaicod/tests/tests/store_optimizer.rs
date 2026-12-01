@@ -42,8 +42,7 @@ async fn test_store_optimization_1(pool: sqlx::Pool<db::DatabaseType>) {
     let cleanup_handle = cleanup::Builder::new(pool.clone())
         .with_time_interval(types::Duration::seconds(2))
         .with_retention_period(types::Duration::seconds(0))
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let mut client = common::ClientBuilder::new(common::HOST, server.port())
         .build()
@@ -92,8 +91,7 @@ async fn test_store_optimization_1(pool: sqlx::Pool<db::DatabaseType>) {
     let max_file_size = 256 * 1024 * 1024;
     let store_optimizer_handle = store_optimizer::Builder::new(pool)
         .with_max_file_size(max_file_size)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     // Wait for the optimizer to run.
     store_optimizer_handle.wait_until_finished().await;
@@ -280,8 +278,7 @@ async fn test_store_optimization_2(pool: sqlx::Pool<db::DatabaseType>) {
     let max_file_size = 2_000;
     let store_optimizer_handle = store_optimizer::Builder::new(pool)
         .with_max_file_size(max_file_size)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     // Wait for the optimizer to run.
     store_optimizer_handle.wait_until_finished().await;
@@ -417,8 +414,7 @@ async fn test_store_optimization_3(pool: sqlx::Pool<db::DatabaseType>) {
     let max_file_size = 3_000_000;
     let store_optimizer_handle = store_optimizer::Builder::new(pool)
         .with_max_file_size(max_file_size)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     // Wait for the optimizer to run.
     store_optimizer_handle.wait_until_finished().await;
@@ -607,8 +603,7 @@ async fn test_store_optimization_4(pool: sqlx::Pool<db::DatabaseType>) {
     let max_file_size = 50_000_000; // 50 MB
     let store_optimizer_handle = store_optimizer::Builder::new(pool)
         .with_max_file_size(max_file_size)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     // Wait for the optimizer to run.
     store_optimizer_handle.wait_until_finished().await;
@@ -813,8 +808,7 @@ async fn test_store_optimization_5(pool: sqlx::Pool<db::DatabaseType>) {
     let max_file_size = 100;
     let store_optimizer_handle = store_optimizer::Builder::new(pool)
         .with_max_file_size(max_file_size)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     // Wait for the optimizer to run.
     store_optimizer_handle.wait_until_finished().await;
@@ -910,14 +904,12 @@ async fn test_store_optimization_multi_1(pool: sqlx::Pool<db::DatabaseType>) {
     let store_optimizer_handle1 = store_optimizer::Builder::new(pool.clone())
         .with_time_interval(optimization_time_interval)
         .with_max_file_size(max_file_size)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let store_optimizer_handle2 = store_optimizer::Builder::new(pool)
         .with_time_interval(optimization_time_interval)
         .with_max_file_size(max_file_size)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     //Wait for the optimizers to run the first time.
     tokio::time::sleep(std::time::Duration::from_secs(2)).await;

@@ -26,8 +26,7 @@ async fn test_cleanup_1(pool: sqlx::Pool<db::DatabaseType>) {
     let cleanup_handle = cleanup::Builder::new(pool)
         .with_time_interval(cleanup_time_interval)
         .with_retention_period(cleanup_retention_duration)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let mut client = common::ClientBuilder::new(common::HOST, server.port())
         .build()
@@ -71,8 +70,7 @@ async fn test_cleanup_2(pool: sqlx::Pool<db::DatabaseType>) {
     let cleanup_handle = cleanup::Builder::new(pool)
         .with_time_interval(cleanup_time_interval)
         .with_retention_period(cleanup_retention_duration)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let mut client = common::ClientBuilder::new(common::HOST, server.port())
         .build()
@@ -134,8 +132,7 @@ async fn test_cleanup_3(pool: sqlx::Pool<db::DatabaseType>) {
     let cleanup_handle = cleanup::Builder::new(pool)
         .with_time_interval(cleanup_time_interval)
         .with_retention_period(cleanup_retention_duration)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let mut client = common::ClientBuilder::new(common::HOST, server.port())
         .build()
@@ -199,8 +196,7 @@ async fn test_cleanup_4(pool: sqlx::Pool<db::DatabaseType>) {
     let cleanup_handle = cleanup::Builder::new(pool)
         .with_time_interval(cleanup_time_interval)
         .with_retention_period(cleanup_retention_duration)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let mut client = common::ClientBuilder::new(common::HOST, server.port())
         .build()
@@ -290,8 +286,7 @@ async fn test_cleanup_5(pool: sqlx::Pool<db::DatabaseType>) {
     let cleanup_handle = cleanup::Builder::new(pool)
         .with_time_interval(cleanup_time_interval)
         .with_retention_period(cleanup_retention_duration)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let mut client = common::ClientBuilder::new(common::HOST, server.port())
         .build()
@@ -335,8 +330,7 @@ async fn test_cleanup_6(pool: sqlx::Pool<db::DatabaseType>) {
     let cleanup_handle = cleanup::Builder::new(pool)
         .with_time_interval(cleanup_time_interval)
         .with_retention_period(cleanup_retention_duration)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let mut client = common::ClientBuilder::new(common::HOST, server.port())
         .build()
@@ -401,8 +395,7 @@ async fn test_cleanup_7(pool: sqlx::Pool<db::DatabaseType>) {
     let cleanup_handle = cleanup::Builder::new(pool.clone())
         .with_time_interval(cleanup_time_interval)
         .with_retention_period(cleanup_retention_duration)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let mut client = common::ClientBuilder::new(common::HOST, server.port())
         .build()
@@ -429,8 +422,7 @@ async fn test_cleanup_7(pool: sqlx::Pool<db::DatabaseType>) {
     let cleanup_handle = cleanup::Builder::new(pool)
         .with_time_interval(cleanup_time_interval)
         .with_retention_period(cleanup_retention_duration)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     // The marker is already past retention; the very next cleanup cycle must wipe the folder.
     tokio::time::sleep(std::time::Duration::from_secs(4)).await;
@@ -460,14 +452,12 @@ async fn test_cleanup_multi_1(pool: sqlx::Pool<db::DatabaseType>) {
     let cleanup_handle1 = cleanup::Builder::new(pool.clone())
         .with_time_interval(cleanup_time_interval)
         .with_retention_period(cleanup_retention_duration)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let cleanup_handle2 = cleanup::Builder::new(pool)
         .with_time_interval(cleanup_time_interval)
         .with_retention_period(cleanup_retention_duration)
-        .build_with_store(&server.store)
-        .await;
+        .build_with_store(&server.store);
 
     let mut client = common::ClientBuilder::new(common::HOST, server.port())
         .build()

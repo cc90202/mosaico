@@ -8,7 +8,7 @@ pub enum LogLevel {
 }
 
 impl LogLevel {
-    fn as_filter(&self) -> String {
+    fn as_filter(self) -> String {
         let level = match self {
             Self::Warning => "warn",
             Self::Info => "info",

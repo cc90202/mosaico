@@ -30,6 +30,10 @@ fn text(v: query::Value) -> Result<query::Text, query::OpError> {
 }
 
 /// Scalar extractor for timestamp fields.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "same signature as the other converters passed to `optional_condition_from_proto`"
+)]
 fn timestamp(v: query::Value) -> Result<query::Timestamp, query::OpError> {
     match v {
         query::Value::Integer(v) => Ok(v.into()),
@@ -213,7 +217,7 @@ fn topic_filter_from_proto(
     })
 }
 
-fn to_err(e: query::Error) -> super::Error {
+fn to_err(e: &query::Error) -> super::Error {
     super::Error::DeserializationError(e.to_string())
 }
 
@@ -223,12 +227,12 @@ pub fn query_filter_from_proto(f: proto_query::Filter) -> Result<query::Filter, 
             .sequence
             .map(sequence_filter_from_proto)
             .transpose()
-            .map_err(to_err)?,
+            .map_err(|e| to_err(&e))?,
         topic: f
             .topic
             .map(topic_filter_from_proto)
             .transpose()
-            .map_err(to_err)?,
+            .map_err(|e| to_err(&e))?,
         ontology: f.ontology.map(ontology_filter_from_proto).transpose()?,
     })
 }
@@ -271,7 +275,7 @@ pub(crate) fn ontology_filter_from_proto(
             Ok((field, condition, aggr).into())
         })
         .collect::<Result<_, query::Error>>()
-        .map_err(to_err)?;
+        .map_err(|e| to_err(&e))?;
 
     Ok(query::OntologyFilter::new(ontology))
 }

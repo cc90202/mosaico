@@ -83,14 +83,13 @@ impl ClausesCompiler {
             return self;
         }
 
-        let result = formatter.compile_clause(field, op);
-        if let Err(err) = result {
-            self.error = Some(err);
-            return self;
-        }
-
-        // Unwrap here is safe since we checked the error above
-        let (clause, mut values) = result.unwrap().into_parts();
+        let (clause, mut values) = match formatter.compile_clause(field, op) {
+            Ok(compiled) => compiled.into_parts(),
+            Err(err) => {
+                self.error = Some(err);
+                return self;
+            }
+        };
 
         self.result.clauses.push(clause);
         self.result.values.append(&mut values);

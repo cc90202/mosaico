@@ -158,14 +158,15 @@ async fn run_worker(
             let permit = tokio::select! {
                 _ = shutdown.cancelled() => return,
                 permit = permits.clone().acquire_owned() => {
-                    permit.expect("the semaphore is never closed")
+                    // The semaphore is never closed, so this never returns.
+                    let Ok(permit) = permit else { return };
+                    permit
                 }
             };
 
             let client = client.clone();
             let policy = policy.clone();
             let shutdown = shutdown.clone();
-            let event_id = event_id.clone();
             let body = body.clone();
 
             tokio::spawn(async move {

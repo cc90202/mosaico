@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn load_config_file_errors_on_missing_file() {
         let path = std::env::temp_dir().join("mosaicod_test_load_missing.toml");
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert!(load_config_file(&path).is_err());
     }
@@ -186,7 +186,7 @@ mod tests {
         let path = write_temp_file("mosaicod_test_load_invalid.toml", "not = [valid toml");
 
         let result = load_config_file(&path);
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert!(result.is_err());
     }
@@ -199,7 +199,7 @@ mod tests {
         );
 
         let result = load_config_file(&path);
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert!(result.is_err());
     }
@@ -209,7 +209,7 @@ mod tests {
         let path = write_temp_file("mosaicod_test_load_minimal.toml", "");
 
         let result = load_config_file(&path);
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         let cfg = result.unwrap();
         assert_eq!(cfg.server.host, None);
@@ -243,7 +243,7 @@ mod tests {
         let path = write_temp_file("mosaicod_test_load_full.toml", toml);
 
         let result = load_config_file(&path);
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         let cfg = result.unwrap();
         assert_eq!(cfg.server.host, Some("0.0.0.0".parse().unwrap()));
@@ -272,7 +272,7 @@ mod tests {
         );
 
         let result = load_config_file(&path);
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert!(result.is_err());
     }
@@ -285,7 +285,7 @@ mod tests {
         );
 
         let result = load_config_file(&path);
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert_eq!(result.unwrap().server.max_batch_size, NonZero::new(1));
     }
@@ -298,7 +298,7 @@ mod tests {
         );
 
         let result = load_config_file(&path);
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert!(result.is_err());
     }
@@ -311,7 +311,7 @@ mod tests {
         );
 
         let result = load_config_file(&path);
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert!(result.is_err());
     }

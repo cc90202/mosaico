@@ -63,6 +63,10 @@ pub trait ParquetFormatProperties: FormatProperties {
     /// Set this close to your target chunk size, accounting for potential
     /// serialization overshoot. Different compression formats and schemas
     /// will affect the final peak memory footprint.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a buffer size estimate: dropping the fraction is intended"
+    )]
     fn buffer_capacity(&self) -> usize {
         // (cabba) NOTE: not tuned yet :)
         ((default::params()
@@ -129,6 +133,10 @@ impl FormatProperties for RaggedFormatProperties {
 }
 
 impl ParquetFormatProperties for RaggedFormatProperties {
+    #[expect(
+        clippy::expect_used,
+        reason = "the compression level is a valid constant"
+    )]
     fn writer_properties(&self) -> WriterProperties {
         let ts_path = ColumnPath::from(constants::ARROW_SCHEMA_COLUMN_NAME_INDEX_TIMESTAMP);
 
@@ -175,6 +183,10 @@ impl FormatProperties for ImageFormatProperties {
 }
 
 impl ParquetFormatProperties for ImageFormatProperties {
+    #[expect(
+        clippy::expect_used,
+        reason = "the compression level is a valid constant"
+    )]
     fn writer_properties(&self) -> WriterProperties {
         let ts_path = ColumnPath::from(constants::ARROW_SCHEMA_COLUMN_NAME_INDEX_TIMESTAMP);
 
@@ -192,6 +204,10 @@ impl ParquetFormatProperties for ImageFormatProperties {
             .build()
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a buffer size estimate: dropping the fraction is intended"
+    )]
     fn buffer_capacity(&self) -> usize {
         // (cabba) NOTE: not tuned yet :)
         ((default::params()
@@ -220,7 +236,7 @@ pub trait ToProperties {
     fn to_properties(&self) -> Box<dyn FormatProperties>;
 }
 
-fn as_format_property(format: &types::Format) -> Box<dyn FormatProperties> {
+fn as_format_property(format: types::Format) -> Box<dyn FormatProperties> {
     match format {
         types::Format::Default => Box::new(DefaultFormatProperties),
         types::Format::Ragged => Box::new(RaggedFormatProperties),
@@ -230,7 +246,7 @@ fn as_format_property(format: &types::Format) -> Box<dyn FormatProperties> {
 
 impl ToProperties for types::Format {
     fn to_properties(&self) -> Box<dyn FormatProperties> {
-        as_format_property(self)
+        as_format_property(*self)
     }
 }
 
@@ -256,7 +272,7 @@ pub trait ToParquetProperties {
     fn to_parquet_properties(&self) -> Option<Box<dyn ParquetFormatProperties>>;
 }
 
-fn as_parquet_properties(format: &types::Format) -> Option<Box<dyn ParquetFormatProperties>> {
+fn as_parquet_properties(format: types::Format) -> Option<Box<dyn ParquetFormatProperties>> {
     match format {
         types::Format::Default => Some(Box::new(DefaultFormatProperties)),
         types::Format::Ragged => Some(Box::new(RaggedFormatProperties)),
@@ -267,7 +283,7 @@ fn as_parquet_properties(format: &types::Format) -> Option<Box<dyn ParquetFormat
 
 impl ToParquetProperties for types::Format {
     fn to_parquet_properties(&self) -> Option<Box<dyn ParquetFormatProperties>> {
-        as_parquet_properties(self)
+        as_parquet_properties(*self)
     }
 }
 

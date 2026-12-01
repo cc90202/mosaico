@@ -38,6 +38,10 @@ impl ConfigSource for DefaultConfig {
 
 /// Builds and validates [`Params`], with precedence env var > `config.toml` > hard-coded
 /// default for each field.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one statement per configuration parameter"
+)]
 fn build_params(env: &Env, cfg: &ConfigFile, skip_db_config: bool) -> error::PublicResult<Params> {
     // An explicit value always wins and startup only fails when nothing is set and detection fails too.
     let default_parallelism = Param::required(
@@ -286,13 +290,13 @@ mod tests {
 
     // `Env::ignored()` makes these deterministic regardless of ambient `MOSAICOD_*`
     // variables set in the developer's shell or CI.
-    fn params_from(config_file: ConfigFile) -> Params {
-        build_params(&Env::ignored(), &config_file, true).unwrap()
+    fn params_from(config_file: &ConfigFile) -> Params {
+        build_params(&Env::ignored(), config_file, true).unwrap()
     }
 
     #[test]
     fn max_concurrent_writes_defaults_to_default_parallelism() {
-        let p = params_from(ConfigFile {
+        let p = params_from(&ConfigFile {
             server: ServerConfig {
                 default_parallelism: NonZero::new(3),
                 ..Default::default()
@@ -305,7 +309,7 @@ mod tests {
 
     #[test]
     fn max_concurrent_writes_overrides_default_parallelism() {
-        let p = params_from(ConfigFile {
+        let p = params_from(&ConfigFile {
             server: ServerConfig {
                 default_parallelism: NonZero::new(3),
                 max_concurrent_writes: NonZero::new(7),
@@ -319,7 +323,7 @@ mod tests {
 
     #[test]
     fn default_parallelism_falls_back_to_detected_parallelism() {
-        let p = params_from(ConfigFile::default());
+        let p = params_from(&ConfigFile::default());
 
         assert_eq!(
             p.default_parallelism.value,
@@ -395,8 +399,8 @@ mod tests {
 
         let p = build_params(&Env::ignored(), &config_file, false);
 
-        let _ = std::fs::remove_file(&password_path);
-        let _ = std::fs::remove_file(&secret_key_path);
+        std::fs::remove_file(&password_path).ok();
+        std::fs::remove_file(&secret_key_path).ok();
 
         let p = p.unwrap();
 
@@ -452,7 +456,7 @@ mod tests {
 
     #[test]
     fn usage_reporting_is_on_by_default() {
-        let p = params_from(ConfigFile::default());
+        let p = params_from(&ConfigFile::default());
 
         assert!(p.usage_reporting_enabled.value);
     }

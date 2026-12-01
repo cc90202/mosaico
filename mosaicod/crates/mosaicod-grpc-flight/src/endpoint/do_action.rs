@@ -33,7 +33,7 @@ pub async fn do_action(
     action: ActionRequest,
     perm: &Permissions,
 ) -> grpc_common::Result<DoActionStream> {
-    if !has_permissions(&action, perm) {
+    if !has_permissions(&action, *perm) {
         let err_msg =
             format!("provided API key has not enough permissions to execute {action} action.");
         Err(core::Error::unauthorized(err_msg))?;
@@ -130,7 +130,7 @@ pub async fn do_action(
 }
 
 /// Return true if the requested action matches the permissions, false otherwise.
-fn has_permissions(action: &ActionRequest, perm: &Permissions) -> bool {
+fn has_permissions(action: &ActionRequest, perm: Permissions) -> bool {
     match action {
         ActionRequest::SequenceCreate(_) => perm.can_write(),
         ActionRequest::SequenceNotificationCreate(_) => perm.can_write(),

@@ -36,7 +36,7 @@ impl ChunkQueryBuilder {
         let qr = qb.compile()?;
         let joined_clauses = qr.clauses.join(" INTERSECT ");
 
-        let query = build_query(joined_clauses);
+        let query = build_query(&joined_clauses);
 
         Ok((query, qr.values))
     }
@@ -48,7 +48,7 @@ impl ChunkQueryBuilder {
     }
 }
 
-pub fn build_query(joined_clauses: String) -> String {
+pub fn build_query(joined_clauses: &str) -> String {
     format!(
         "WITH __selected_chunks__ AS({joined_clauses}) SELECT chunk_t.* FROM chunk_t JOIN __selected_chunks__ USING (chunk_id)"
     )
@@ -70,7 +70,7 @@ fn build_clause_union(where_clauses: &str) -> String {
     format!("({numeric}) UNION ({textual})")
 }
 
-fn build_clause(where_clauses: String, v: &query::Value) -> String {
+fn build_clause(where_clauses: &str, v: &query::Value) -> String {
     format!(
         "SELECT chunk_id FROM chunk_t
         JOIN {} __stats__ USING(chunk_id)
@@ -103,6 +103,7 @@ pub(super) fn column_match(field: &str, ptag: &str, ppath: &str) -> (String, Vec
 }
 
 impl query::CompileClause for ChunkQueryBuilder {
+    #[expect(clippy::too_many_lines, reason = "one match arm per query operator")]
     fn compile_clause<V>(
         &mut self,
         field: &str,
@@ -125,14 +126,14 @@ impl query::CompileClause for ChunkQueryBuilder {
                     | query::Value::FloatArray(_)
                     | query::Value::TextArray(_)
                     | query::Value::BooleanArray(_) => {
-                        query::CompiledClause::new(build_clause(column, &v), vec![])
+                        query::CompiledClause::new(build_clause(&column, &v), vec![])
                     }
                     _ => {
                         let p = self.consume_placeholder();
                         let clause = format!(
                             "{column} AND __stats__.min_value <= {p} AND __stats__.max_value >= {p}"
                         );
-                        query::CompiledClause::new(build_clause(clause, &v), vec![v])
+                        query::CompiledClause::new(build_clause(&clause, &v), vec![v])
                     }
                 }
             }
@@ -143,14 +144,14 @@ impl query::CompileClause for ChunkQueryBuilder {
                     | query::Value::FloatArray(_)
                     | query::Value::TextArray(_)
                     | query::Value::BooleanArray(_) => {
-                        query::CompiledClause::new(build_clause(column, &v), vec![])
+                        query::CompiledClause::new(build_clause(&column, &v), vec![])
                     }
                     _ => {
                         let p = self.consume_placeholder();
                         let clause = format!(
                             "{column} AND (__stats__.min_value > {p} OR __stats__.max_value < {p})"
                         );
-                        query::CompiledClause::new(build_clause(clause, &v), vec![v])
+                        query::CompiledClause::new(build_clause(&clause, &v), vec![v])
                     }
                 }
             }
@@ -158,25 +159,25 @@ impl query::CompileClause for ChunkQueryBuilder {
                 let v = v.into();
                 let p = self.consume_placeholder();
                 let clause = format!("{column} AND __stats__.min_value <= {p}");
-                query::CompiledClause::new(build_clause(clause, &v), vec![v])
+                query::CompiledClause::new(build_clause(&clause, &v), vec![v])
             }
             query::Op::Geq(v) => {
                 let v = v.into();
                 let p = self.consume_placeholder();
                 let clause = format!("{column} AND __stats__.max_value >= {p}");
-                query::CompiledClause::new(build_clause(clause, &v), vec![v])
+                query::CompiledClause::new(build_clause(&clause, &v), vec![v])
             }
             query::Op::Lt(v) => {
                 let v = v.into();
                 let p = self.consume_placeholder();
                 let clause = format!("{column} AND __stats__.min_value < {p}");
-                query::CompiledClause::new(build_clause(clause, &v), vec![v])
+                query::CompiledClause::new(build_clause(&clause, &v), vec![v])
             }
             query::Op::Gt(v) => {
                 let v = v.into();
                 let p = self.consume_placeholder();
                 let clause = format!("{column} AND __stats__.max_value > {p}");
-                query::CompiledClause::new(build_clause(clause, &v), vec![v])
+                query::CompiledClause::new(build_clause(&clause, &v), vec![v])
             }
 
             query::Op::Ex => query::CompiledClause::new(build_clause_union(&column), vec![]),
@@ -194,7 +195,7 @@ impl query::CompileClause for ChunkQueryBuilder {
                     "{column} AND __stats__.min_value <= {pmax} AND __stats__.max_value >= {pmin}"
                 );
 
-                query::CompiledClause::new(build_clause(clause, &vmin), vec![vmin, vmax])
+                query::CompiledClause::new(build_clause(&clause, &vmin), vec![vmin, vmax])
             }
 
             query::Op::Outside(range) => {
@@ -206,7 +207,7 @@ impl query::CompileClause for ChunkQueryBuilder {
                     "{column} AND (__stats__.min_value < {pmin} OR __stats__.max_value > {pmax})"
                 );
 
-                query::CompiledClause::new(build_clause(clause, &vmin), vec![vmin, vmax])
+                query::CompiledClause::new(build_clause(&clause, &vmin), vec![vmin, vmax])
             }
 
             query::Op::In(items) => {
@@ -282,7 +283,7 @@ impl query::CompileClause for ChunkQueryBuilder {
                     )"
                 );
 
-                query::CompiledClause::new(build_clause(clause, &values[0]), vec![array_value])
+                query::CompiledClause::new(build_clause(&clause, &values[0]), vec![array_value])
             }
             query::Op::Match(v) => {
                 let v = v.into();
@@ -298,7 +299,7 @@ impl query::CompileClause for ChunkQueryBuilder {
                 // value (e.g. range ["apple", "zebra"] tells us nothing about whether "truck.*"
                 // matches any row). All chunks that have the column are kept; DataFusion filters
                 // row-by-row at query execution time.
-                query::CompiledClause::new(build_clause(column, &v), vec![])
+                query::CompiledClause::new(build_clause(&column, &v), vec![])
             }
         };
 

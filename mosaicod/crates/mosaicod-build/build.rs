@@ -2,19 +2,19 @@ use std::{env, process::Command};
 
 use chrono::Utc;
 
-fn main() {
-    let opt_level = env::var("OPT_LEVEL").unwrap();
+fn main() -> Result<(), env::VarError> {
+    let opt_level = env::var("OPT_LEVEL")?;
     println!("cargo:rustc-env=MOSAICOD_BUILD_OPT_LEVEL={opt_level}");
 
-    let debug = env::var("DEBUG").unwrap();
+    let debug = env::var("DEBUG")?;
     println!("cargo:rustc-env=MOSAICOD_BUILD_DEBUG={debug}");
 
-    let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap();
-    let os = env::var("CARGO_CFG_TARGET_OS").unwrap();
+    let arch = env::var("CARGO_CFG_TARGET_ARCH")?;
+    let os = env::var("CARGO_CFG_TARGET_OS")?;
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_else(|_| "unknown".to_string());
     println!("cargo:rustc-env=MOSAICOD_BUILD_ARCH={os}-{arch}-{target_env}");
 
-    let profile = env::var("PROFILE").unwrap();
+    let profile = env::var("PROFILE")?;
     println!("cargo:rustc-env=MOSAICOD_BUILD_PROFILE={profile}");
 
     let build_time = Utc::now().to_rfc2822();
@@ -24,16 +24,19 @@ fn main() {
     // environment.
     println!("cargo::rerun-if-env-changed=GIT_HASH");
     println!("cargo::rerun-if-env-changed=GIT_TAG");
-    let git_hash = env_or_git("GIT_HASH", &["rev-parse", "HEAD"]).unwrap_or("undefined".into());
+    let git_hash =
+        env_or_git("GIT_HASH", &["rev-parse", "HEAD"]).unwrap_or_else(|| "undefined".into());
     println!("cargo:rustc-env=MOSAICOD_GIT_HASH={git_hash}");
 
     // A release is a commit with the `v<version>` tag: it sets the `mosaicod_release` cfg.
-    let release_tag = format!("v{}", env::var("CARGO_PKG_VERSION").unwrap());
+    let release_tag = format!("v{}", env::var("CARGO_PKG_VERSION")?);
     let tags = env_or_git("GIT_TAG", &["tag", "--points-at", "HEAD"]).unwrap_or_default();
     println!("cargo::rustc-check-cfg=cfg(mosaicod_release)");
     if tags.lines().any(|tag| tag.trim() == release_tag) {
         println!("cargo::rustc-cfg=mosaicod_release");
     }
+
+    Ok(())
 }
 
 /// Returns the environment variable `var` if set (even if empty), otherwise the output of

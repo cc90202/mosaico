@@ -77,8 +77,8 @@ async fn test_concurrent_session_finalize(pool: sqlx::Pool<db::DatabaseType>) {
 
     let mut c1 = common::ClientBuilder::new(common::HOST, port).build().await;
     let mut c2 = common::ClientBuilder::new(common::HOST, port).build().await;
-    let s1 = session_uuid.clone();
-    let s2 = session_uuid.clone();
+    let s1 = session_uuid;
+    let s2 = session_uuid;
 
     let h1 = tokio::spawn(async move { actions::session_finalize(&mut c1, &s1).await });
     let h2 = tokio::spawn(async move { actions::session_finalize(&mut c2, &s2).await });
@@ -124,8 +124,8 @@ async fn test_concurrent_do_put_same_topic(pool: sqlx::Pool<db::DatabaseType>) {
     let mut c1 = common::ClientBuilder::new(common::HOST, port).build().await;
     let mut c2 = common::ClientBuilder::new(common::HOST, port).build().await;
 
-    let t1 = topic_uuid.clone();
-    let t2 = topic_uuid.clone();
+    let t1 = topic_uuid;
+    let t2 = topic_uuid;
     let n1 = topic_name.clone();
     let n2 = topic_name.clone();
 
@@ -168,7 +168,7 @@ async fn test_concurrent_do_put_same_topic(pool: sqlx::Pool<db::DatabaseType>) {
         marshal::flight::topic_info_from_bytes(&info.endpoint[0].clone().app_metadata).unwrap();
     let chunks = app_metadata.data_info.total_chunks;
 
-    assert_eq!(chunks as usize, success_count);
+    assert_eq!(usize::try_from(chunks).unwrap(), success_count);
 
     server.shutdown().await;
 }
@@ -200,8 +200,8 @@ async fn test_concurrent_topic_create_during_finalize(pool: sqlx::Pool<db::Datab
 
     let mut c1 = common::ClientBuilder::new(common::HOST, port).build().await;
     let mut c2 = common::ClientBuilder::new(common::HOST, port).build().await;
-    let s1 = session_uuid.clone();
-    let s2 = session_uuid.clone();
+    let s1 = session_uuid;
+    let s2 = session_uuid;
     let new_topic_owned = new_topic.clone();
 
     let h_finalize = tokio::spawn(async move { actions::session_finalize(&mut c1, &s1).await });
@@ -257,7 +257,7 @@ async fn test_concurrent_read_during_write(pool: sqlx::Pool<db::DatabaseType>) {
     let mut writer = common::ClientBuilder::new(common::HOST, port).build().await;
     let mut reader = common::ClientBuilder::new(common::HOST, port).build().await;
 
-    let t = topic_uuid.clone();
+    let t = topic_uuid;
     let n = topic_name.clone();
     let writer_task = tokio::spawn(async move {
         let batches = vec![ext::arrow::testing::dummy_batch(7, 10000, 5, 1, 1)];

@@ -18,7 +18,7 @@ pub type DatabaseType = sqlx::Postgres;
 pub const UNREGISTERED: i32 = -1;
 
 /// This enum is used to tell whether a SELECT should acquire a shared or exclusive lock on the rows returned by the query.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub enum RowLocking {
     /// No locking is applied on the row.
     None,

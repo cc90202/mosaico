@@ -430,6 +430,7 @@ fn list_leaf_values(array: &ArrayRef) -> ArrayRef {
 }
 
 /// Inspects an array and updates the provided statistics using SIMD-optimized Arrow compute kernels.
+#[expect(clippy::too_many_lines, reason = "one match arm per Arrow data type")]
 fn stats_inspect_array(
     stats: &mut types::Stats,
     array: &ArrayRef,
@@ -616,6 +617,10 @@ pub fn ontology_model_stats_from_schema(schema: &SchemaRef) -> types::OntologyMo
 }
 
 #[cfg(any(test, feature = "testing"))]
+#[expect(
+    clippy::unwrap_used,
+    reason = "test fixtures: a failure is a bug in the fixture"
+)]
 pub mod testing {
     use arrow::array::{Int64Array, LargeBinaryBuilder, ListBuilder, StringBuilder};
 

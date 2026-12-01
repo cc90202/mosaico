@@ -79,6 +79,10 @@ impl PartialEq for Token {
     }
 }
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "a CRC32 checksum is 8 hex digits, the fingerprint length"
+)]
 fn compute_fingerprint(payload: &TokenPayload) -> TokenFingerprint {
     let mut hasher = Hasher::new();
     hasher.update(payload);
@@ -103,7 +107,10 @@ fn cast_payload(payload: &str) -> Result<TokenPayload, ApiKeyError> {
         return Err(ApiKeyError::BadTokenPayload);
     }
 
-    Ok(payload.as_bytes().try_into().unwrap())
+    payload
+        .as_bytes()
+        .try_into()
+        .map_err(|_| ApiKeyError::BadTokenPayload)
 }
 
 /// Perform all checks required to cast fingerprint string to
@@ -119,7 +126,10 @@ fn cast_fingerprint(fingerprint: &str) -> Result<TokenFingerprint, ApiKeyError> 
         return Err(ApiKeyError::BadTokenFingerprint);
     }
 
-    Ok(fingerprint.as_bytes().try_into().unwrap())
+    fingerprint
+        .as_bytes()
+        .try_into()
+        .map_err(|_| ApiKeyError::BadTokenFingerprint)
 }
 
 impl Token {
@@ -139,6 +149,10 @@ impl Token {
     const SEPARATOR: &str = "_";
 
     /// Generates a new random token.
+    #[expect(
+        clippy::unwrap_used,
+        reason = "the payload is `PAYLOAD_LENGTH` random ASCII characters"
+    )]
     pub fn new() -> Self {
         // Use of `.unwrap()` since we are creating a string of known size with alphanumeric chars
         let payload: TokenPayload = crate::random::alphanumeric(Self::PAYLOAD_LENGTH)
@@ -170,10 +184,18 @@ impl Token {
         }
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "the fingerprint is checked to be ASCII when the token is built"
+    )]
     pub fn fingerprint(&self) -> &str {
         std::str::from_utf8(&self.fingerprint).unwrap()
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "the payload is checked to be ASCII when the token is built"
+    )]
     pub fn payload(&self) -> &str {
         std::str::from_utf8(&self.payload).unwrap()
     }
@@ -209,6 +231,10 @@ impl FromStr for Token {
 }
 
 impl std::fmt::Display for Token {
+    #[expect(
+        clippy::unwrap_used,
+        reason = "payload and fingerprint are checked to be ASCII when the token is built"
+    )]
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,

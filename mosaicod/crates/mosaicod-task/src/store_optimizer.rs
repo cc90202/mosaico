@@ -58,7 +58,7 @@ const OUTPUT_FILE_FILLING_PERCENTAGE: f32 = 0.10;
 
 const MAX_LEASE_NS: i64 = 7 * 86400 * 1_000_000_000; // 7 days (in nanoseconds)
 
-fn df_to_internal_error(err: df::error::DataFusionError) -> core::Error {
+fn df_to_internal_error(err: &df::error::DataFusionError) -> core::Error {
     let err_msg = format!("datafusion error: {err}");
     core::Error::internal(Some(err_msg))
 }
@@ -135,7 +135,7 @@ impl StoreOptimizer {
                 core::Error::internal(Some(err_msg))
             })?;
 
-        Ok(max_avg_row_size as u32)
+        Ok(u32::try_from(max_avg_row_size).unwrap_or(u32::MAX))
     }
 
     /// Flushes the buffer on disk composing the path with `path_in_store` and `data_file`.
@@ -182,6 +182,11 @@ impl StoreOptimizer {
     }
 
     /// Optimizes data for the given topic.
+    #[expect(
+        clippy::too_many_lines,
+        clippy::cast_possible_truncation,
+        reason = "one pass over a topic, read top to bottom; the chunk size estimate drops its fraction on purpose"
+    )]
     async fn optimize_topic(&self, acquired_topic: &AcquiredTopic) -> Result<()> {
         debug!(
             "Store optimization for topic {} started",
@@ -218,7 +223,7 @@ impl StoreOptimizer {
                 .with_disk_manager_builder(DiskManagerBuilder::default());
         };
 
-        let runtime = Arc::new(builder.build().map_err(df_to_internal_error)?);
+        let runtime = Arc::new(builder.build().map_err(|e| df_to_internal_error(&e))?);
 
         let session_ctx =
             df::execution::context::SessionContext::new_with_config_rt(config, runtime);
@@ -262,7 +267,7 @@ impl StoreOptimizer {
                     .skip_metadata(false),
             )
             .await
-            .map_err(df_to_internal_error)?;
+            .map_err(|e| df_to_internal_error(&e))?;
 
         // Preserve and ensure global chronological sort order.
         // Because DataFusion scans files via multiple parallel threads, sorting explicitly
@@ -272,14 +277,14 @@ impl StoreOptimizer {
                 df::logical_expr::col(constants::ARROW_SCHEMA_COLUMN_NAME_INDEX_TIMESTAMP)
                     .sort(true, false),
             ])
-            .map_err(df_to_internal_error)?;
+            .map_err(|e| df_to_internal_error(&e))?;
 
         let schema = Arc::new(sorted_df.schema().as_arrow().clone());
 
         let mut batch_stream = sorted_df
             .execute_stream()
             .await
-            .map_err(df_to_internal_error)?;
+            .map_err(|e| df_to_internal_error(&e))?;
 
         let mut chunk_idx: usize = 0;
 
@@ -296,7 +301,7 @@ impl StoreOptimizer {
         let mut writer = rw::InMemoryChunkEncoder::try_new(schema.clone(), format)?;
 
         while let Some(batch_result) = batch_stream.next().await {
-            let batch = batch_result.map_err(df_to_internal_error)?;
+            let batch = batch_result.map_err(|e| df_to_internal_error(&e))?;
 
             // Offload CPU-intensive parquet encoding/compression to blocking thread pool
             writer = tokio::task::spawn_blocking(move || -> Result<_> {
@@ -587,8 +592,8 @@ impl StoreOptimizer {
             }
 
             tokio::select! {
-                // Here we can call .unwrap() safely because duration is non-negative by construction.
-                _ = tokio::time::sleep(self.time_interval.to_std().unwrap()) => {
+                // The interval is non-negative by construction, so the default is never used.
+                _ = tokio::time::sleep(self.time_interval.to_std().unwrap_or_default()) => {
                 }
                 _ = shutdown_notifier.cancelled() => {
                     info!("Exiting store optimization background routine. Shutdown received.");
@@ -598,7 +603,9 @@ impl StoreOptimizer {
         }
 
         heartbeat_shutdown.cancel();
-        let _ = heartbeat_handle.await;
+        if let Err(e) = heartbeat_handle.await {
+            warn!("heartbeat task failed: {e}");
+        }
 
         if let Err(e) =
             db::instance_registry_delete(&mut self.db.connection(), instance.instance_id).await

@@ -156,7 +156,7 @@ async fn page_by_created_at(
     rows.into_iter()
         .map(|row| {
             Ok(types::SequenceListEntry {
-                locator: parse_locator(row.locator_name)?,
+                locator: parse_locator(&row.locator_name)?,
                 cursor: types::SequenceCursor::CreatedAt {
                     created_at: row.creation_unix_tstamp.into(),
                     sequence_id: row.sequence_id,
@@ -189,7 +189,7 @@ async fn page_by_name(
     names
         .into_iter()
         .map(|name| {
-            let locator = parse_locator(name)?;
+            let locator = parse_locator(&name)?;
             Ok(types::SequenceListEntry {
                 cursor: types::SequenceCursor::Name(locator.clone()),
                 locator,
@@ -198,7 +198,7 @@ async fn page_by_name(
         .collect()
 }
 
-fn parse_locator(name: String) -> Result<types::SequenceLocator, Error> {
+fn parse_locator(name: &str) -> Result<types::SequenceLocator, Error> {
     name.parse()
         .map_err(|_| Error::BadData(format!("invalid sequence locator in DB `{name}`")))
 }

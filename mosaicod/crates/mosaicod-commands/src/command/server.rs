@@ -30,7 +30,7 @@ fn tls_config() -> grpc::TlsConfig {
 
 impl Execute for Server {
     fn execute(self, ctx: &Context) -> Result<()> {
-        server(self, ctx.is_json_output)
+        server(&self, ctx.is_json_output)
     }
 }
 
@@ -38,7 +38,7 @@ impl Execute for Server {
 ///
 /// If `json_log` is enabled logs will be formatted in JSON format and startup info
 /// are hidden.
-fn server(args: Server, json_format: bool) -> Result<()> {
+fn server(args: &Server, json_format: bool) -> Result<()> {
     let common::Services {
         rt,
         store,

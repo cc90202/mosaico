@@ -32,7 +32,7 @@ pub enum Format {
 
 impl Format {
     /// Returns the format name.
-    fn name(&self) -> &'static str {
+    fn name(self) -> &'static str {
         match self {
             Self::Default => "default",
             Self::Ragged => "ragged",

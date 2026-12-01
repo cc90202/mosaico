@@ -134,8 +134,8 @@ impl Cleanup {
             }
 
             tokio::select! {
-                // Here we can call .unwrap() safely because duration is non-negative by construction.
-                _ = tokio::time::sleep(self.time_interval.to_std().unwrap()) => {
+                // The interval is non-negative by construction, so the default is never used.
+                _ = tokio::time::sleep(self.time_interval.to_std().unwrap_or_default()) => {
                 }
                 _ = shutdown_notifier.cancelled() => {
                     info!("Exiting cleanup background routine. Shutdown received.");
@@ -145,7 +145,9 @@ impl Cleanup {
         }
 
         heartbeat_shutdown.cancel();
-        let _ = heartbeat_handle.await;
+        if let Err(e) = heartbeat_handle.await {
+            warn!("heartbeat task failed: {e}");
+        }
 
         if let Err(e) =
             db::instance_registry_delete(&mut self.db.connection(), instance.instance_id).await
@@ -165,7 +167,7 @@ impl Cleanup {
     ///
     /// If `shutdown_notifier` is canceled while folders are being processed, the loop stops
     /// early and the folders processed so far are logged as usual.
-    async fn try_cleanup(&mut self, shutdown_notifier: &CancellationToken) -> Result<CleanupStats> {
+    async fn try_cleanup(&self, shutdown_notifier: &CancellationToken) -> Result<CleanupStats> {
         let mut stats = CleanupStats::default();
 
         let start_time = chrono::Utc::now();
@@ -237,7 +239,7 @@ impl Cleanup {
     }
 
     async fn analyze_folder(
-        &mut self,
+        &self,
         folder: &str,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<ActionPerformed> {
@@ -408,7 +410,8 @@ mod tests {
             }
         }
 
-        let seqs_with_db_ref = seqs_info.iter().filter(|s| s.1.is_some()).count() as u16;
+        let seqs_with_db_ref =
+            u16::try_from(seqs_info.iter().filter(|s| s.1.is_some()).count()).unwrap();
 
         // For each topic:
         // 1. Create a fake metadata.json in the store
@@ -672,7 +675,7 @@ mod tests {
 
         notifier.cancel();
 
-        let _ = tokio::join!(handle_cleanup_task);
+        handle_cleanup_task.await.ok();
 
         let mut cx = context.db.connection();
         let cleanup_history = db::cleanup_log_history(&mut cx, 10).await.unwrap();
@@ -852,7 +855,7 @@ mod tests {
             .unwrap();
         tx.commit().await.unwrap();
 
-        let mut cleanup = Cleanup::new((*context.db).clone(), (*context.store).clone())
+        let cleanup = Cleanup::new((*context.db).clone(), (*context.store).clone())
             .with_retention_duration(retention_duration)
             .with_time_interval(types::Duration::seconds(0));
 
@@ -899,7 +902,7 @@ mod tests {
             .unwrap();
         tx.commit().await.unwrap();
 
-        let mut cleanup = Cleanup::new((*context.db).clone(), (*context.store).clone())
+        let cleanup = Cleanup::new((*context.db).clone(), (*context.store).clone())
             .with_retention_duration(retention_duration)
             .with_time_interval(types::Duration::seconds(0));
 
@@ -984,7 +987,7 @@ mod tests {
         let (pis, _marker_path) =
             write_marked_sequence(&context, retention_duration.num_seconds() + 60).await;
 
-        let mut cleanup = Cleanup::new((*context.db).clone(), (*context.store).clone())
+        let cleanup = Cleanup::new((*context.db).clone(), (*context.store).clone())
             .with_retention_duration(retention_duration)
             .with_time_interval(types::Duration::seconds(0));
 

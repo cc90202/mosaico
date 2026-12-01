@@ -14,18 +14,13 @@ pub struct Timestamp(i64);
 impl Timestamp {
     /// Returns the current system time as a nanosecond-precision UTC timestamp.
     ///
-    /// # Panics
-    ///
-    /// This function will panic if the system clock is set to a time prior to the
-    /// Unix Epoch (January 1, 1970).
+    /// A system clock set before the Unix Epoch (January 1, 1970) gives the epoch, and
+    /// one past the year 2262 gives the largest representable timestamp.
     pub fn now() -> Self {
-        let now = SystemTime::now()
+        let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect(
-                "unable to retrieve system time from unix epoch, the Beatles are still together?",
-            )
-            .as_nanos() as i64;
-        Self(now)
+            .map_or(0, |since_epoch| since_epoch.as_nanos());
+        Self(i64::try_from(nanos).unwrap_or(i64::MAX))
     }
 
     pub fn is_unbounded_pos(&self) -> bool {
@@ -69,7 +64,10 @@ impl std::fmt::Display for Timestamp {
 impl std::ops::Add<std::time::Duration> for Timestamp {
     type Output = Self;
     fn add(self, rhs: std::time::Duration) -> Self::Output {
-        Self(self.0 + (rhs.as_nanos() as i64))
+        Self(
+            self.0
+                .saturating_add(i64::try_from(rhs.as_nanos()).unwrap_or(i64::MAX)),
+        )
     }
 }
 
@@ -87,8 +85,13 @@ impl From<Timestamp> for i64 {
 
 impl From<chrono::DateTime<chrono::Utc>> for Timestamp {
     fn from(datetime: chrono::DateTime<chrono::Utc>) -> Self {
+        // Dates outside the range of a nanosecond timestamp (about 1677 to 2262) saturate.
         Self(datetime.timestamp_nanos_opt().unwrap_or_else(|| {
-            panic!("unable to retrieve unix timestamp from date time {datetime}")
+            if datetime.timestamp() < 0 {
+                i64::MIN
+            } else {
+                i64::MAX
+            }
         }))
     }
 }

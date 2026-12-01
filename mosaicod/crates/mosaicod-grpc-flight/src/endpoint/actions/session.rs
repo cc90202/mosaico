@@ -22,7 +22,7 @@ pub async fn create(
     );
 
     Ok(ActionResponse::session_create(
-        session_locator,
+        &session_locator,
         session_uuid,
     ))
 }

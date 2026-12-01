@@ -67,6 +67,10 @@ impl Execute for ApiKey {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one match arm per `api-key` subcommand"
+)]
 fn auth(auth: ApiKey) -> Result<()> {
     let rt = common::init_runtime()?;
 
@@ -145,7 +149,7 @@ fn auth(auth: ApiKey) -> Result<()> {
                 let handle =
                     facade::auth::Handle::try_from_fingerprint(&context, &fingerprint).await?;
 
-                print_authz_policy_details(handle.into());
+                print_authz_policy_details(&handle.into());
 
                 Ok(())
             });
@@ -208,7 +212,7 @@ fn auth(auth: ApiKey) -> Result<()> {
     Ok(())
 }
 
-fn print_authz_policy_details(policy: types::ApiKey) {
+fn print_authz_policy_details(policy: &types::ApiKey) {
     let created_datetime: types::DateTime = policy.created_at.into();
     let expired_datetime: Option<types::DateTime> = policy.expires_at.map(|t| t.into());
 

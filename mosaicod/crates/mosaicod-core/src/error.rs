@@ -242,7 +242,10 @@ impl Error {
     }
 
     /// Used when a configuration variable is missing or is unable to read.
-    pub fn invalid_configuration(var_name: String, why: String) -> Self {
+    pub fn invalid_configuration(
+        var_name: impl std::fmt::Display,
+        why: impl std::fmt::Display,
+    ) -> Self {
         Self(ErrorKind::InvalidConfiguration(format!(
             "{var_name}, {why}"
         )))
@@ -310,9 +313,9 @@ impl PublicError for Error {
         let err = self.error();
         match err.kind() {
             ErrorKind::InvalidConfiguration(_) => {
-                Some("https://docs.mosaico.dev/daemon/env".parse().unwrap())
+                "https://docs.mosaico.dev/daemon/env".parse().ok()
             }
-            ErrorKind::Internal(_) => Some("https://c.xkcd.com/random/comic/".parse().unwrap()),
+            ErrorKind::Internal(_) => "https://c.xkcd.com/random/comic/".parse().ok(),
             _ => None,
         }
     }

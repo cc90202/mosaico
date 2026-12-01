@@ -40,6 +40,10 @@ impl TopicRecord {
     /// Because the locator stored in the database always comes from a valid [`types::TopicLocator`],
     /// we can assume the locator value inside the DB is always valid. It should panic only if somebody
     /// changed it manually directly inside the database.
+    #[expect(
+        clippy::panic,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn locator(&self) -> types::TopicLocator {
         self.locator_name
             .parse()

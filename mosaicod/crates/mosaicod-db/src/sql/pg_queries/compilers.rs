@@ -191,8 +191,6 @@ mod internal {
         /// skips non-object values, on which `keyvalue()` would raise an error.
         /// Array accessors (`[...]`) are kept.
         fn fmt_clause(&self, subfield: &str) -> Result<String, query::Error> {
-            use std::fmt::Write as _;
-
             let mut path = String::from("$");
             for segment in subfield.split('.') {
                 // Separate the key name from any array index that follows it,
@@ -200,14 +198,17 @@ mod internal {
                 let (name, accessors) =
                     segment.split_at(segment.find('[').unwrap_or(segment.len()));
 
-                let _ = match name {
+                match name {
                     // Nothing between two dots: just ignore it.
                     // e.g. `a..b` -> `$."a"."b"`
-                    "" => Ok(()),
+                    "" => {}
                     // `*` and `**` already mean "any key" in JSONPath, so they are
                     // used as they are.
                     // e.g. `a.*` -> `$."a".*`
-                    "*" | "**" => write!(path, ".{name}"),
+                    "*" | "**" => {
+                        path.push('.');
+                        path.push_str(name);
+                    }
                     // A partial wildcard: JSONPath can't match key names by pattern,
                     // so manual parsing.
                     // e.g. `task_*` -> `$ ? (@.type() == "object").keyvalue()
@@ -215,16 +216,15 @@ mod internal {
                     _ if name.contains('*') => {
                         let regex = query::wildcard_to_posix_regex(name)
                             .map_err(|e| query::regex_to_query_error(e, subfield.to_owned()))?;
-                        write!(
-                            path,
+                        path.push_str(&format!(
                             r#" ? (@.type() == "object").keyvalue() ? (@.key like_regex "{regex}").value"#
-                        )
+                        ));
                     }
                     // A regular key. The quotes let it contain characters such as `-`
                     // or spaces.
                     // e.g. `my task` -> `$."my task"`
-                    _ => write!(path, r#"."{name}""#),
-                };
+                    _ => path.push_str(&format!(r#"."{name}""#)),
+                }
 
                 // Put the array index back after the key, outside the quotes.
                 path.push_str(accessors);
@@ -234,6 +234,7 @@ mod internal {
     }
 
     impl query::CompileClause for JsonQueryCompiler {
+        #[expect(clippy::too_many_lines, reason = "one match arm per query operator")]
         fn compile_clause<V>(
             &mut self,
             field: &str,

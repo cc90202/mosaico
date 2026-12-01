@@ -270,7 +270,7 @@ pub async fn do_get(
     };
 
     let ticket = Ticket {
-        ticket: marshal::flight::ticket_topic_to_bytes(ticket_payload).into(),
+        ticket: marshal::flight::ticket_topic_to_bytes(&ticket_payload).into(),
     };
 
     do_get_with_ticket(client, ticket).await

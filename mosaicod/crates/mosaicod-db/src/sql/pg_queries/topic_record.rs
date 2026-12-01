@@ -6,7 +6,7 @@ use tracing::{trace, warn};
 
 use crate::{Error, core::AsExec, sql::schema};
 
-fn cast_topic_data(row: PgRow) -> Result<schema::TopicRecord, Error> {
+fn cast_topic_data(row: &PgRow) -> Result<schema::TopicRecord, Error> {
     Ok(schema::TopicRecord {
         topic_id: row.try_get("topic_id")?,
         topic_uuid: row.try_get("topic_uuid")?,
@@ -480,7 +480,10 @@ pub async fn topic_from_query_filter(
         }
     }
 
-    let r = r.map(cast_topic_data).fetch_all(exe.as_exec()).await?;
+    let r = r
+        .map(|row| cast_topic_data(&row))
+        .fetch_all(exe.as_exec())
+        .await?;
     trace!("query returned {} results", r.len());
     r.into_iter().collect()
 }

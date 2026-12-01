@@ -147,7 +147,7 @@ mod tests {
 
         let result = resolve_config_path(Some(&path));
 
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert_eq!(result.unwrap(), Some(path));
     }
@@ -158,7 +158,7 @@ mod tests {
         let _config_file = EnvVarGuard::unset(CONFIG_FILE_ENV_VAR);
 
         let path = std::env::temp_dir().join("mosaicod_test_resolve_cli_missing.toml");
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert!(resolve_config_path(Some(&path)).is_err());
     }
@@ -172,7 +172,7 @@ mod tests {
 
         let result = resolve_config_path(None);
 
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert_eq!(result.unwrap(), Some(path));
     }
@@ -182,7 +182,7 @@ mod tests {
         let _lock = ENV_LOCK.lock().unwrap();
 
         let path = std::env::temp_dir().join("mosaicod_test_resolve_env_missing.toml");
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
         let _config_file = EnvVarGuard::set(CONFIG_FILE_ENV_VAR, &path);
 
         assert!(resolve_config_path(None).is_err());
@@ -198,8 +198,8 @@ mod tests {
 
         let result = resolve_config_path(Some(&cli_path));
 
-        let _ = std::fs::remove_file(&cli_path);
-        let _ = std::fs::remove_file(&env_path);
+        std::fs::remove_file(&cli_path).ok();
+        std::fs::remove_file(&env_path).ok();
 
         assert_eq!(result.unwrap(), Some(cli_path));
     }
@@ -219,7 +219,7 @@ mod tests {
 
         let result = resolve_config_path(None);
 
-        let _ = std::fs::remove_dir_all(&xdg_dir);
+        std::fs::remove_dir_all(&xdg_dir).ok();
 
         assert_eq!(result.unwrap(), Some(config_path));
     }
@@ -238,7 +238,7 @@ mod tests {
 
         let result = resolve_config_path(None);
 
-        let _ = std::fs::remove_dir_all(&xdg_dir);
+        std::fs::remove_dir_all(&xdg_dir).ok();
 
         assert_eq!(result.unwrap(), Some(config_path));
     }
@@ -265,7 +265,7 @@ mod tests {
 
         let result = resolve_config_path(None);
 
-        let _ = std::fs::remove_dir_all(&xdg_dir);
+        std::fs::remove_dir_all(&xdg_dir).ok();
 
         assert_eq!(result.unwrap(), None);
     }

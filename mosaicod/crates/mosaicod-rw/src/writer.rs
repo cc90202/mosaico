@@ -38,6 +38,10 @@ pub enum Writer {
 }
 
 impl Writer {
+    #[expect(
+        clippy::expect_used,
+        reason = "every `Format` is Parquet-based, see `as_parquet_properties`"
+    )]
     pub fn new(schema: &Arc<Schema>, format: types::Format) -> Result<Self, Error> {
         let parquet_strategy = format
             .to_parquet_properties()

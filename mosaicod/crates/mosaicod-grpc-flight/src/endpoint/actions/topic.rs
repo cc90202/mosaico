@@ -14,7 +14,7 @@ use mosaicod_marshal::{self as marshal, ActionResponse, requests};
 use mosaicod_query as query;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
-use tracing::{info, trace, warn};
+use tracing::{debug, info, trace, warn};
 
 use crate::flight::DoActionStream;
 
@@ -244,9 +244,14 @@ async fn spawn_cluster_stream(
     let (tx, rx) = mpsc::channel::<ClusteringResult>(MAX_BUFFER_CHANNEL_SIZE);
 
     tokio::spawn(async move {
-        let _ =
+        // Errors met while streaming are already sent to the client through `tx`: the
+        // only one left here is the client going away.
+        if let Err(e) =
             ext::arrow_filter::topic_filter_clusterize(batch_stream, dt_ns, &timestamp_column, tx)
-                .await;
+                .await
+        {
+            debug!("clustering stopped: {e}");
+        }
     });
 
     Ok(ReceiverStream::new(rx))
@@ -318,7 +323,11 @@ pub async fn filter_intersect(
     let (out_tx, out_rx) = mpsc::channel::<ClusteringResult>(MAX_BUFFER_CHANNEL_SIZE);
 
     tokio::spawn(async move {
-        let _ = intersect_cluster_streams(receivers, intersect_dt_ns, out_tx).await;
+        // Errors met while streaming are already sent to the client through `out_tx`:
+        // the only one left here is the client going away.
+        if let Err(e) = intersect_cluster_streams(receivers, intersect_dt_ns, out_tx).await {
+            debug!("cluster intersection stopped: {e}");
+        }
     });
 
     let stream = ReceiverStream::new(out_rx).map(|res| match res {

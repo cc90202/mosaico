@@ -48,7 +48,7 @@ impl From<types::TopicOntologyMetadata<JsonMetadataBlob>> for JsonTopicOntologyM
         Self {
             user_metadata: value
                 .user_metadata
-                .unwrap_or(JsonMetadataBlob::from(serde_json::Value::Null)),
+                .unwrap_or_else(|| JsonMetadataBlob::from(serde_json::Value::Null)),
             ontology_tag: value.ontology_tag,
             serialization_format: super::format_to_proto(value.serialization_format),
         }

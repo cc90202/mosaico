@@ -188,7 +188,9 @@ async fn test_sequence_flight_info(pool: sqlx::Pool<db::DatabaseType>) {
         topic_name
     );
 
-    let _ = actions::session_finalize(&mut client, &session_uuid).await;
+    actions::session_finalize(&mut client, &session_uuid)
+        .await
+        .ok();
 
     // Check the manifest for a sequence with a finalized session and a topic injected.
     let info = actions::get_flight_info(&mut client, sequence_name, None)

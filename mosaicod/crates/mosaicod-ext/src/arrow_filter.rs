@@ -173,10 +173,13 @@ fn extract_timestamps<'a>(
         return Err(ClusteringError::HasNulls(column.to_string()));
     }
 
-    // unwrap here is safe because the timestamp's datatype is enforced in do_put session.
+    // The timestamp's datatype is enforced in the do_put session: this error is not
+    // expected in practice.
     let timestamp_array = timestamp_array
         .as_primitive_opt::<Int64Type>()
-        .unwrap()
+        .ok_or_else(|| {
+            ArrowError::InvalidArgumentError(format!("timestamp column `{column}` is not Int64"))
+        })?
         .values();
 
     Ok(timestamp_array)

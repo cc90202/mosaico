@@ -31,7 +31,7 @@ impl Builder {
         self
     }
 
-    pub async fn build_with_store(self, store: &store::testing::Store) -> Handle {
+    pub fn build_with_store(self, store: &store::testing::Store) -> Handle {
         // Ensure that params are loaded
         mosaicod_config::testing::load();
 
@@ -48,7 +48,7 @@ impl Builder {
                     .with_time_interval(self.time_interval)
                     .with_retention_duration(self.retention_period);
 
-                let _ = cleanup.run(shutdown.token()).await;
+                cleanup.run(shutdown.token()).await.ok();
             }
         });
 
@@ -77,7 +77,7 @@ impl Handle {
     }
 
     /// Check if the cleanup is running.
-    pub async fn is_shutdown(&self) -> bool {
+    pub fn is_shutdown(&self) -> bool {
         self.join_handle.is_finished()
     }
 }

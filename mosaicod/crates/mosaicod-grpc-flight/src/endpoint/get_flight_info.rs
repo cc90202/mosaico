@@ -73,7 +73,7 @@ async fn sequence_flight_info(
     // Populate endpoints
     let endpoints = stream::iter(sequence_info.topics)
         .map(async |topic_info: facade::topic::TopicInfo| {
-            let topic_endpoint = build_topic_endpoint(topic_info, timestamp_range).await?;
+            let topic_endpoint = build_topic_endpoint(topic_info, timestamp_range)?;
             Ok::<FlightEndpoint, BoxPublicError>(topic_endpoint)
         })
         .buffer_unordered(constants::MAX_BUFFERED_FUTURES)
@@ -106,7 +106,7 @@ async fn topic_flight_info(
 
     // Topic's metadata are stored inside endpoint and not FlightInfo::app_metadata to replicate
     // the same behavior inside sequence_flight_info.
-    let endpoint = build_topic_endpoint(topic_info, timestamp_range).await?;
+    let endpoint = build_topic_endpoint(topic_info, timestamp_range)?;
 
     let flight_info = FlightInfo::new()
         .with_descriptor(desc)
@@ -117,7 +117,7 @@ async fn topic_flight_info(
 }
 
 /// Builds a [`FlightEndpoint`] for the given Topic.
-async fn build_topic_endpoint(
+fn build_topic_endpoint(
     topic_info: facade::topic::TopicInfo,
     timestamp_range: Option<types::TimestampRange>,
 ) -> grpc_common::Result<FlightEndpoint> {
@@ -132,7 +132,7 @@ async fn build_topic_endpoint(
 
     let endpoint = FlightEndpoint::new()
         .with_ticket(Ticket {
-            ticket: flight::ticket_topic_to_bytes(ticket).into(),
+            ticket: flight::ticket_topic_to_bytes(&ticket).into(),
         })
         .with_app_metadata(app_mdata);
 

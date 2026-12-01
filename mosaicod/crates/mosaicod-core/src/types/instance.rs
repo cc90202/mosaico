@@ -34,7 +34,7 @@ pub enum InstanceKind {
 }
 
 impl InstanceKind {
-    fn name(&self) -> &'static str {
+    fn name(self) -> &'static str {
         match self {
             Self::Server => "server",
             Self::Cleanup => "cleanup",

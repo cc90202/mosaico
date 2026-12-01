@@ -24,12 +24,12 @@ pub struct Cleanup {
 
 impl Execute for Cleanup {
     fn execute(self, _ctx: &Context) -> Result<()> {
-        cleanup(self)
+        cleanup(&self)
     }
 }
 
 /// Run the store cleanup routine.
-fn cleanup(args: Cleanup) -> Result<()> {
+fn cleanup(args: &Cleanup) -> Result<()> {
     let common::Services { rt, store, db, .. } = common::init_services()?;
     let shutdown = common::termination_token()?;
     let params = default::params();

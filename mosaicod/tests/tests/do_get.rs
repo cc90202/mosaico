@@ -330,7 +330,7 @@ async fn test_do_get_nonexistent_topic(pool: sqlx::Pool<db::DatabaseType>) {
     };
 
     let fake_ticket = Ticket {
-        ticket: marshal::flight::ticket_topic_to_bytes(ticket_payload).into(),
+        ticket: marshal::flight::ticket_topic_to_bytes(&ticket_payload).into(),
     };
 
     let res = actions::do_get_with_ticket(&mut client, fake_ticket).await;

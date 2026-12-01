@@ -61,6 +61,10 @@ impl TimeseriesEngine {
     /// If `batch_size` is provided, the system will use it to configure the batch size
     /// for the query engine. This allows callers to control message sizes based on
     /// pre-computed statistics from the database.
+    #[expect(
+        clippy::expect_used,
+        reason = "every `Format` is Parquet-based, see `as_parquet_properties`"
+    )]
     pub async fn read(
         &self,
         path: impl AsRef<Path>,
@@ -228,8 +232,8 @@ impl TimeseriesResult {
             let ts_min = ScalarValue::try_from_array(batch.column(0), 0)?;
             let ts_max = ScalarValue::try_from_array(batch.column(1), 0)?;
 
-            let ts_min = scalar_value_to_timestamp(ts_min);
-            let ts_max = scalar_value_to_timestamp(ts_max);
+            let ts_min = scalar_value_to_timestamp(&ts_min);
+            let ts_max = scalar_value_to_timestamp(&ts_max);
 
             return match (ts_min, ts_max) {
                 (Some(min), Some(max)) => Ok(Some(types::TimestampRange::between(min, max))),
@@ -267,15 +271,15 @@ impl TimeseriesResult {
         };
 
         let row_count = match ScalarValue::try_from_array(batch.column(0), 0)? {
-            ScalarValue::Int64(Some(n)) => n as usize,
+            ScalarValue::Int64(Some(n)) => usize::try_from(n).unwrap_or(0),
             _ => 0,
         };
 
         let ts_min = ScalarValue::try_from_array(batch.column(1), 0)?;
         let ts_max = ScalarValue::try_from_array(batch.column(2), 0)?;
 
-        let ts_min = scalar_value_to_timestamp(ts_min);
-        let ts_max = scalar_value_to_timestamp(ts_max);
+        let ts_min = scalar_value_to_timestamp(&ts_min);
+        let ts_max = scalar_value_to_timestamp(&ts_max);
 
         let range = match (ts_min, ts_max) {
             (Some(min), Some(max)) => Some(types::TimestampRange::between(min, max)),
@@ -287,9 +291,9 @@ impl TimeseriesResult {
     }
 }
 
-fn scalar_value_to_timestamp(value: ScalarValue) -> Option<types::Timestamp> {
+fn scalar_value_to_timestamp(value: &ScalarValue) -> Option<types::Timestamp> {
     match value {
-        ScalarValue::Int64(Some(v)) => Some(v.into()),
+        ScalarValue::Int64(Some(v)) => Some((*v).into()),
         _ => None,
     }
 }
@@ -351,6 +355,7 @@ fn field_schema_is_list(field: &OntologyField, schema: &Schema) -> Result<bool, 
 /// Converts an [`OntologyField`] dot-path into a nested DataFusion [`Expr`].
 /// Each segment becomes a `.field()` access on the previous one, e.g.
 /// `"acceleration.x"` -> `col("acceleration").field("x")`.
+#[expect(clippy::expect_used, reason = "a field path has at least one segment")]
 fn unfold_field(field: &OntologyField) -> Expr {
     let parsed = field.field_path();
     let mut all = parsed.field_segments();
@@ -587,6 +592,7 @@ fn all_op_to_df_expr<V: Into<Value>>(arr: Expr, op: Op<V>) -> Result<Option<Expr
 /// - `"pose[?].x"`     ->  `col("pose")`
 /// - `"a.b[?].c.d"`    ->  `col("a").field("b")`
 /// - `"value"`         ->  `col("value")`.
+#[expect(clippy::expect_used, reason = "a field path has at least one segment")]
 fn list_col_expr(field: &OntologyField) -> Expr {
     let parsed = field.field_path();
     let list_idx = parsed.list_access.as_ref().map(|la| la.segment_index);
@@ -809,11 +815,10 @@ where
         };
 
         if let Some(expr) = expr {
-            if ret.is_none() {
-                ret = Some(expr);
-            } else {
-                ret = Some(ret.unwrap().and(expr));
-            }
+            ret = Some(match ret.take() {
+                Some(prev) => prev.and(expr),
+                None => expr,
+            });
         }
     }
 

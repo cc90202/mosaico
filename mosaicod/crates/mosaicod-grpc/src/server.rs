@@ -101,6 +101,10 @@ impl Server {
     /// deregisters itself rather than leaving its row to be reaped later as stale.
     ///
     /// This method startup a Tokio runtime to handle async operations.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "takes the runtime so that it is dropped, with its tasks, when the server stops"
+    )]
     pub fn start_and_wait<F>(&mut self, rt: tokio::runtime::Runtime, on_start: F) -> Result<()>
     where
         F: FnOnce(),
@@ -145,8 +149,12 @@ impl Server {
 
             on_start();
 
-            let _ = handle_flight.await;
-            let _ = handle_heartbeat.await;
+            if let Err(e) = handle_flight.await {
+                error!("grpc server task failed: {e}");
+            }
+            if let Err(e) = handle_heartbeat.await {
+                error!("heartbeat task failed: {e}");
+            }
 
             if let Err(e) =
                 db::instance_registry_delete(&mut self.db.connection(), instance.instance_id).await
@@ -310,7 +318,7 @@ mod tests {
 
             let result = server.start_and_wait(rt, || {});
             // The receiver may already be gone if the test failed on the timeout below.
-            let _ = tx.send(result.is_ok());
+            tx.send(result.is_ok()).ok();
         });
 
         let completed = rx.recv_timeout(StdDuration::from_secs(60));

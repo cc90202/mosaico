@@ -185,7 +185,7 @@ impl Server {
     }
 
     /// Check if the server is running.
-    pub async fn is_shutdown(&self) -> bool {
+    pub fn is_shutdown(&self) -> bool {
         self.server_join_handle.is_finished()
     }
 

@@ -27,12 +27,12 @@ pub struct StoreOptimizer {
 
 impl Execute for StoreOptimizer {
     fn execute(self, _ctx: &Context) -> Result<()> {
-        store_optimization(self)
+        store_optimization(&self)
     }
 }
 
 /// Run the store optimization routine.
-fn store_optimization(args: StoreOptimizer) -> Result<()> {
+fn store_optimization(args: &StoreOptimizer) -> Result<()> {
     let common::Services { rt, store, db, .. } = common::init_services()?;
     let shutdown = common::termination_token()?;
     let params = default::params();

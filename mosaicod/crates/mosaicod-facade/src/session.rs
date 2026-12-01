@@ -90,7 +90,7 @@ pub async fn finalize(context: &Context, uuid: &types::Uuid) -> Result<types::Se
     let mut topic_not_finalized = None;
 
     for topic_record in &topics {
-        let status = topic::internal::status(topic_record).await?;
+        let status = topic::internal::status(topic_record)?;
         if status != topic::Status::Finalized {
             topic_not_finalized = Some((topic_record.locator(), status));
             break;

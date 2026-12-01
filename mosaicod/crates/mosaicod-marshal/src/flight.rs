@@ -172,7 +172,7 @@ pub fn sequence_metadata_from_bytes(
             .into_iter()
             .map(session_metadata_from_proto)
             .collect::<Result<Vec<_>, _>>()?,
-        user_metadata: metadata::user_metadata_from_bytes(value.user_metadata)
+        user_metadata: metadata::user_metadata_from_bytes(&value.user_metadata)
             .map_err(|e| Error::DeserializationError(e.to_string()))?,
     };
 
@@ -217,7 +217,7 @@ fn session_metadata_from_proto(
 // TOPIC APP METADATA
 // ////////////////////////////////////////////////////////////////////////////
 
-fn data_info_to_proto(value: types::TopicDataInfo) -> proto_flight::TopicAppMetadataDataInfo {
+fn data_info_to_proto(value: &types::TopicDataInfo) -> proto_flight::TopicAppMetadataDataInfo {
     proto_flight::TopicAppMetadataDataInfo {
         interval: if value.timestamp_range.is_unbounded() {
             None
@@ -234,8 +234,8 @@ fn data_info_from_proto(value: proto_flight::TopicAppMetadataDataInfo) -> types:
     types::TopicDataInfo {
         total_chunks: value.total_chunks_count,
         total_bytes: value.total_bytes,
-        timestamp_range: value.interval.map_or(
-            types::TimestampRange::unbounded(),
+        timestamp_range: value.interval.map_or_else(
+            types::TimestampRange::unbounded,
             super::timestamp_range_from_proto,
         ),
         total_row_count: value.total_row_count,
@@ -243,7 +243,7 @@ fn data_info_from_proto(value: proto_flight::TopicAppMetadataDataInfo) -> types:
 }
 
 fn time_window_info_to_proto(
-    value: types::TopicTimeWindowInfo,
+    value: &types::TopicTimeWindowInfo,
 ) -> proto_flight::TopicAppMetadataTimeWindow {
     proto_flight::TopicAppMetadataTimeWindow {
         interval: if value.timestamp_range.is_unbounded() {
@@ -259,8 +259,8 @@ fn time_window_info_from_proto(
     value: proto_flight::TopicAppMetadataTimeWindow,
 ) -> types::TopicTimeWindowInfo {
     types::TopicTimeWindowInfo {
-        timestamp_range: value.interval.map_or(
-            types::TimestampRange::unbounded(),
+        timestamp_range: value.interval.map_or_else(
+            types::TimestampRange::unbounded,
             super::timestamp_range_from_proto,
         ),
         row_count: value.row_count,
@@ -280,8 +280,11 @@ pub fn topic_info_to_bytes(value: types::TopicInfo<JsonMetadataBlob>) -> Result<
         serialization_format: super::format_to_i32(ontology_metadata.serialization_format),
         user_metadata: metadata::user_metadata_to_bytes(ontology_metadata.user_metadata)
             .map_err(|e| Error::SerializationError(e.to_string()))?,
-        data_info: Some(data_info_to_proto(value.data_info)),
-        time_window_info: value.time_window_info.map(time_window_info_to_proto),
+        data_info: Some(data_info_to_proto(&value.data_info)),
+        time_window_info: value
+            .time_window_info
+            .as_ref()
+            .map(time_window_info_to_proto),
         session_locator: properties.session_locator.to_string(),
     }
     .encode_to_vec())
@@ -307,7 +310,7 @@ pub fn topic_info_from_bytes(value: &[u8]) -> Result<types::TopicInfo<JsonMetada
         ontology_metadata: types::TopicOntologyMetadata {
             serialization_format: super::format::try_format_from_i32(value.serialization_format)?,
             ontology_tag: value.ontology_tag,
-            user_metadata: metadata::user_metadata_from_bytes(value.user_metadata)
+            user_metadata: metadata::user_metadata_from_bytes(&value.user_metadata)
                 .map_err(|e| Error::DeserializationError(e.to_string()))?,
         },
     };
@@ -327,7 +330,7 @@ pub fn topic_info_from_bytes(value: &[u8]) -> Result<types::TopicInfo<JsonMetada
 // TICKET TOPIC
 // ////////////////////////////////////////////////////////////////////////////
 
-pub fn ticket_topic_to_bytes(tt: types::flight::TicketTopic) -> Vec<u8> {
+pub fn ticket_topic_to_bytes(tt: &types::flight::TicketTopic) -> Vec<u8> {
     proto_flight::TicketTopic {
         locator: tt.locator.to_string(),
         timestamp_range: tt.timestamp_range.map(super::timestamp_range_to_proto),

@@ -23,7 +23,7 @@ impl std::fmt::Display for ApiKey {
         write!(
             f,
             "{}",
-            serde_json::to_string(&self).unwrap_or("malformed".to_owned())
+            serde_json::to_string(&self).unwrap_or_else(|_| "malformed".to_owned())
         )
     }
 }

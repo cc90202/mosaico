@@ -17,16 +17,15 @@ use tracing::{debug, info};
 /// Stores startup time.
 static STARTUP_TIME: OnceLock<std::time::Instant> = OnceLock::new();
 
+/// Records the startup time. Only the first call has an effect.
 pub(crate) fn pin_startup_time() {
-    STARTUP_TIME
-        .set(std::time::Instant::now())
-        .expect("Startup time already set");
+    STARTUP_TIME.get_or_init(std::time::Instant::now);
 }
 
+/// The time recorded by [`pin_startup_time`], or the time of this call if it was not
+/// called before.
 pub(crate) fn startup_time() -> &'static std::time::Instant {
-    STARTUP_TIME.get().expect(
-        "Startup time not initialized, plase call `common::pin_startup_time()` before accessing.",
-    )
+    STARTUP_TIME.get_or_init(std::time::Instant::now)
 }
 
 /// Builds the database configuration from the process parameters, with a pool of
@@ -280,7 +279,7 @@ mod tests {
 
         let result = build_config(default_config().ignore_env(true), Some(&path));
 
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         let config = result.unwrap();
         let params = config.get::<default::Params>().unwrap();
@@ -312,7 +311,7 @@ mod tests {
 
         let result = build_config(default_config().ignore_env(true), None);
 
-        let _ = std::fs::remove_dir_all(&xdg_dir);
+        std::fs::remove_dir_all(&xdg_dir).ok();
 
         let config = result.unwrap();
         let params = config.get::<default::Params>().unwrap();
@@ -326,7 +325,7 @@ mod tests {
 
         let result = build_config(config::ConfigBuilder::new().ignore_env(true), Some(&path));
 
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         let err = match result {
             Ok(_) => panic!("expected an error"),

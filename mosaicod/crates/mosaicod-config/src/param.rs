@@ -259,7 +259,7 @@ mod tests {
 
         // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(&file_env) };
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert_eq!(result.unwrap().value, " secret-from-file");
     }
@@ -270,7 +270,7 @@ mod tests {
         std::fs::write(&path, "  pass word \r\n\n").unwrap();
 
         let result = read_file_trimmed(path.to_str().unwrap());
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert_eq!(result.unwrap(), "  pass word ");
     }
@@ -337,7 +337,7 @@ mod tests {
 
         // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(&file_env) };
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert_eq!(result.unwrap().value, "secret-from-file");
     }
@@ -527,7 +527,7 @@ mod tests {
             "default".to_owned(),
         );
 
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert_eq!(result.unwrap().value, "secret-from-config-file");
     }
@@ -590,7 +590,7 @@ mod tests {
         unsafe { env::remove_var(name) };
         // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(&file_env) };
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
 
         assert_eq!(result.unwrap().value, "secret-from-config-file");
     }

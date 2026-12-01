@@ -223,6 +223,7 @@ impl ConfigBuilder {
 }
 
 /// What a key read by a source is, named in the error message of a clash.
+#[derive(Clone, Copy)]
 enum KeyKind {
     /// A top level section of `config.toml`.
     Section,
@@ -295,6 +296,11 @@ pub fn set_config(config: Config) -> Result<()> {
 /// # Panics
 ///
 /// If the configuration hasn't been set with [`set_config`], or no source builds `T`.
+#[expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "a missing configuration is a programming error, see `# Panics`"
+)]
 pub(crate) fn get<T: 'static>() -> &'static T {
     CONFIG
         .get()
@@ -506,7 +512,7 @@ mod tests {
 
         let result = builder.ignore_env(true).build(Some(&path));
 
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
         result
     }
 

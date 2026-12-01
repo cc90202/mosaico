@@ -21,6 +21,10 @@ pub struct Query {}
 
 impl Query {
     /// Perform a query in the system.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the query steps run in sequence and share their intermediate results"
+    )]
     pub async fn query(
         filter: query::Filter,
         ts_gw: query::TimeseriesEngineRef,
@@ -30,8 +34,8 @@ impl Query {
 
         let (seq_filt, top_filt, on_filt) = filter.into_parts();
 
-        let no_topic_filter = (seq_filt.is_none() || seq_filt.as_ref().unwrap().is_empty())
-            && (top_filt.is_none() || top_filt.as_ref().unwrap().is_empty());
+        let no_topic_filter = seq_filt.as_ref().is_none_or(|f| f.is_empty())
+            && top_filt.as_ref().is_none_or(|f| f.is_empty());
 
         // This holds the set of topic that the user requested with topic and sequence filters
         let on_topics = {
@@ -162,15 +166,13 @@ impl Query {
                             continue;
                         }
 
-                        let topic = topics_map.get(&chunk.topic_id);
-                        if topic.is_none() {
+                        let Some(topic) = topics_map.get(&chunk.topic_id) else {
                             debug!(
                                 "can't find a topic associated with chunk `{}`, skipping",
                                 chunk.chunk_uuid
                             );
                             return Ok::<_, Error>(types::SequenceTopicGroupSet::empty());
-                        }
-                        let topic = topic.unwrap();
+                        };
 
                         trace!(
                             "searching data file `{}`",

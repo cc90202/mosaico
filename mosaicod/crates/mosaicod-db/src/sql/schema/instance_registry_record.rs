@@ -38,6 +38,10 @@ impl InstanceRegistryRecord {
             .ok()
     }
 
+    #[expect(
+        clippy::panic,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn started_datetime(&self) -> chrono::DateTime<chrono::Utc> {
         chrono::DateTime::from_timestamp(self.started_unix_tstamp_secs, 0).unwrap_or_else(|| {
             panic!(
@@ -47,6 +51,10 @@ impl InstanceRegistryRecord {
         })
     }
 
+    #[expect(
+        clippy::panic,
+        reason = "the database only holds values written from valid types: a bad one means it was edited by hand"
+    )]
     pub fn last_heartbeat_datetime(&self) -> chrono::DateTime<chrono::Utc> {
         chrono::DateTime::from_timestamp(self.last_heartbeat_unix_tstamp_secs, 0).unwrap_or_else(
             || {
