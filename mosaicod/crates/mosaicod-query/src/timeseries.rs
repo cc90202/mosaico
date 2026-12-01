@@ -271,7 +271,9 @@ impl TimeseriesResult {
         };
 
         let row_count = match ScalarValue::try_from_array(batch.column(0), 0)? {
-            ScalarValue::Int64(Some(n)) => usize::try_from(n).unwrap_or(0),
+            ScalarValue::Int64(Some(n)) => {
+                usize::try_from(n).unwrap_or(if n < 0 { 0 } else { usize::MAX })
+            }
             _ => 0,
         };
 

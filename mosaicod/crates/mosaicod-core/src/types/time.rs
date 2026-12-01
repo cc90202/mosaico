@@ -63,11 +63,12 @@ impl std::fmt::Display for Timestamp {
 
 impl std::ops::Add<std::time::Duration> for Timestamp {
     type Output = Self;
+    /// Saturates at the largest representable timestamp.
     fn add(self, rhs: std::time::Duration) -> Self::Output {
-        Self(
-            self.0
-                .saturating_add(i64::try_from(rhs.as_nanos()).unwrap_or(i64::MAX)),
-        )
+        // Summed in 128 bits, so only the result saturates, not the duration.
+        let rhs = i128::try_from(rhs.as_nanos()).unwrap_or(i128::MAX);
+        let sum = i128::from(self.0).saturating_add(rhs);
+        Self(i64::try_from(sum).unwrap_or(i64::MAX))
     }
 }
 
