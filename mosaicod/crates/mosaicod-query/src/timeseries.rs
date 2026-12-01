@@ -219,7 +219,8 @@ impl TimeseriesResult {
     /// This function will return a [`Error::DataFusion`] if backend fails or
     /// an [`Error::NullMinMaxTimestamps`] if there is some problem retrieving the
     /// timestamp values (very rare since schema are checked before data upload).
-    pub async fn timestamp_range(self) -> Result<Option<types::TimestampRange>, Error> {
+    #[cfg(test)]
+    async fn timestamp_range(self) -> Result<Option<types::TimestampRange>, Error> {
         let stats = self.data_frame.aggregate(
             vec![],
             vec![
@@ -249,11 +250,11 @@ impl TimeseriesResult {
 
     /// Returns both the row count and the timestamp range matching the current query, in a
     /// single scan of the underlying data rather than the two independent scans that calling
-    /// [`Self::count`] and [`Self::timestamp_range`] separately would perform.
+    /// [`Self::count`] and `timestamp_range` separately would perform.
     ///
     /// # Errors
     ///
-    /// See [`Self::timestamp_range`].
+    /// See `timestamp_range`.
     pub async fn count_and_timestamp_range(
         self,
     ) -> Result<(usize, Option<types::TimestampRange>), Error> {

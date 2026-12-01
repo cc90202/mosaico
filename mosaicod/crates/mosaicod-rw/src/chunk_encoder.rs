@@ -24,7 +24,7 @@ pub struct ChunkMetadata {
 /// process based on the specified format.
 ///
 /// During the writing process, it also collects statistics about the data being serialized, which can be
-/// accessed via the [`InMemoryChunkEncoder::statistics`] method.
+/// accessed via the `InMemoryChunkEncoder::statistics` method.
 pub struct InMemoryChunkEncoder {
     pub format: types::Format,
     writer: Writer,
@@ -109,7 +109,8 @@ impl InMemoryChunkEncoder {
     }
 
     /// Returns a reference to the current statistics of the serialized data.
-    pub fn statistics(&self) -> &types::OntologyModelStats {
+    #[cfg(test)]
+    fn statistics(&self) -> &types::OntologyModelStats {
         &self.stats
     }
 

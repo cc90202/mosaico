@@ -408,7 +408,8 @@ impl OntologyField {
         self.field_path.to_string()
     }
 
-    pub fn value(&self) -> String {
+    #[cfg(test)]
+    fn value(&self) -> String {
         self.to_string()
     }
 

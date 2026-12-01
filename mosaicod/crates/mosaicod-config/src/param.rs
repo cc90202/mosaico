@@ -119,13 +119,14 @@ where
         })
     }
 
-    /// Like [`Param::required`], but the value may instead be provided via a
+    /// Like `Param::required`, but the value may instead be provided via a
     /// `<NAME>_FILE` environment variable pointing at a file containing it, or via
     /// `file_path` (a config-file-provided path to such a file).
     /// Exactly one of `<NAME>` or `<NAME>_FILE` may be set; setting both is an error.
     /// Precedence: `<NAME>`/`<NAME>_FILE` env, then `file_path` (config file); errors if
     /// none of these resolve to a value.
-    pub fn required_or_file(
+    #[cfg(test)]
+    pub(crate) fn required_or_file(
         env_name: &str,
         env: &Env,
         file_path: Option<String>,

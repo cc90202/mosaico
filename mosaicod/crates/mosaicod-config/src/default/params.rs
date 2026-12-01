@@ -169,7 +169,7 @@ pub struct Params {
 
     pub db_user: Param<String>,
 
-    /// May also be set via `MOSAICOD_DB_PASSWORD_FILE` (see [`Param::optional_or_file`]).
+    /// May also be set via `MOSAICOD_DB_PASSWORD_FILE` (see `Param::optional_or_file`).
     pub db_password: Param<String, Hidden>,
 
     /// Maximum number of database connections in the pool.
@@ -186,7 +186,7 @@ pub struct Params {
     /// When empty, the object store client default (`us-east-1`) is used.
     pub store_region: Param<String>,
 
-    /// May also be set via `MOSAICOD_STORE_SECRET_KEY_FILE` (see [`Param::optional_or_file`]).
+    /// May also be set via `MOSAICOD_STORE_SECRET_KEY_FILE` (see `Param::optional_or_file`).
     pub store_secret_key: Param<String, Hidden>,
 
     pub store_access_key: Param<String>,

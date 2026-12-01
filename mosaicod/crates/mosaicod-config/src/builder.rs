@@ -35,7 +35,7 @@ pub trait ConfigSource: 'static {
     /// a section absent from `config.toml` is otherwise a "missing field" error.
     type Sections: DeserializeOwned;
 
-    /// The typed configuration this source builds, read back with [`get`].
+    /// The typed configuration this source builds, read back with `get`.
     type Output: Send + Sync + 'static;
 
     /// Builds the configuration from the sections it declared, and from env vars read
