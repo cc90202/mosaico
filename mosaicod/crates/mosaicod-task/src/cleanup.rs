@@ -512,9 +512,6 @@ mod tests {
         let mut cleanup = Cleanup::new((*context.db).clone(), (*context.store).clone());
         cleanup = cleanup.with_retention_duration(retention_duration);
 
-        // This should simulate the internal time used by do_cleanup() to check against retention_duration.
-        let now_unix_ts = filetime::FileTime::now().unix_seconds();
-
         let cleanup_stats = cleanup
             .try_cleanup(&CancellationToken::new())
             .await
@@ -533,6 +530,11 @@ mod tests {
                 && latest_cleanup.end_datetime().unwrap().timestamp()
                     <= chrono::Utc::now().timestamp()
         );
+
+        // The time the pass compared the markers against. The markers have whole-second
+        // modification times, so comparing them with the recorded start (in whole seconds)
+        // gives the same result as the cleanup.
+        let start_ts = latest_cleanup.start_datetime().timestamp();
 
         let test_marked_seqs = stats
             .0
@@ -557,7 +559,7 @@ mod tests {
                 x.1.is_none()
                     && (retention_duration.num_seconds() == 0
                         || x.2
-                            .is_some_and(|t| now_unix_ts >= t + retention_duration.num_seconds()))
+                            .is_some_and(|t| start_ts >= t + retention_duration.num_seconds()))
             })
             .count();
         let test_deleted_topics = stats
@@ -567,7 +569,7 @@ mod tests {
                 x.1.is_none()
                     && (retention_duration.num_seconds() == 0
                         || x.2
-                            .is_some_and(|t| now_unix_ts >= t + retention_duration.num_seconds()))
+                            .is_some_and(|t| start_ts >= t + retention_duration.num_seconds()))
             })
             .count();
 
@@ -590,7 +592,7 @@ mod tests {
             } else if retention_duration.num_seconds() > 0
                 && seq
                     .2
-                    .is_none_or(|t| now_unix_ts <= t + retention_duration.num_seconds())
+                    .is_none_or(|t| start_ts < t + retention_duration.num_seconds())
             {
                 // Folder near to deletion.
                 assert!(
@@ -621,7 +623,7 @@ mod tests {
             } else if retention_duration.num_seconds() > 0
                 && topic
                     .2
-                    .is_none_or(|t| now_unix_ts <= t + retention_duration.num_seconds())
+                    .is_none_or(|t| start_ts < t + retention_duration.num_seconds())
             {
                 // Folder near to deletion.
                 assert!(
@@ -659,9 +661,6 @@ mod tests {
         let db_clone = (*context.db).clone();
         let store_clone = (*context.store).clone();
 
-        // This should simulate the internal time used by the first do_cleanup() to check against retention_duration.
-        let now_unix_ts = filetime::FileTime::now().unix_seconds();
-
         let handle_cleanup_task = tokio::spawn(async move {
             let cleanup = Cleanup::new(db_clone, store_clone)
                 .with_time_interval(time_interval)
@@ -670,24 +669,52 @@ mod tests {
             cleanup.run(notifier_clone).await
         });
 
-        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+        // Waits for four completed passes, instead of a fixed time that a slow machine may not
+        // fit four passes in. The routine then sleeps `time_interval` before the next pass, so
+        // the cancellation lands in that sleep.
+        let mut cx = context.db.connection();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            let history = db::cleanup_log_history(&mut cx, 10).await.unwrap();
+            if history
+                .iter()
+                .filter(|x| x.end_datetime().is_some())
+                .count()
+                >= 4
+            {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "four cleanup passes did not complete within 60 seconds"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
 
         notifier.cancel();
 
-        handle_cleanup_task.await.ok();
+        handle_cleanup_task.await.unwrap().unwrap();
 
-        let mut cx = context.db.connection();
-        let cleanup_history = db::cleanup_log_history(&mut cx, 10).await.unwrap();
-        assert_eq!(cleanup_history.len(), 4);
+        // In chronological order: the query returns the most recent pass first.
+        let mut cleanup_history = db::cleanup_log_history(&mut cx, 10).await.unwrap();
+        cleanup_history.reverse();
+        assert!(cleanup_history.len() >= 4);
 
         assert!(
             cleanup_history
                 .iter()
                 .zip(cleanup_history.iter().skip(1))
-                .all(|x| x.0.start_datetime() > x.1.start_datetime())
+                .all(|x| x.0.start_datetime() < x.1.start_datetime())
         );
 
-        let first_cleanup_log = cleanup_history.last().unwrap();
+        let first_cleanup_log = &cleanup_history[0];
+        let second_cleanup_log = &cleanup_history[1];
+
+        // The times each pass compared the markers against. The markers have whole-second
+        // modification times, so comparing them with the recorded starts (in whole seconds)
+        // gives the same result as the cleanup.
+        let first_start_ts = first_cleanup_log.start_datetime().timestamp();
+        let second_start_ts = second_cleanup_log.start_datetime().timestamp();
 
         let test_marked_seqs_1st_cleanup = test_stats
             .0
@@ -711,8 +738,9 @@ mod tests {
             .filter(|x| {
                 x.1.is_none()
                     && (retention_duration.num_seconds() == 0
-                        || x.2
-                            .is_some_and(|t| now_unix_ts >= t + retention_duration.num_seconds()))
+                        || x.2.is_some_and(|t| {
+                            first_start_ts >= t + retention_duration.num_seconds()
+                        }))
             })
             .count();
         let test_deleted_topics_1st_cleanup = test_stats
@@ -721,8 +749,9 @@ mod tests {
             .filter(|x| {
                 x.1.is_none()
                     && (retention_duration.num_seconds() == 0
-                        || x.2
-                            .is_some_and(|t| now_unix_ts >= t + retention_duration.num_seconds()))
+                        || x.2.is_some_and(|t| {
+                            first_start_ts >= t + retention_duration.num_seconds()
+                        }))
             })
             .count();
 
@@ -744,9 +773,8 @@ mod tests {
                         || x.2.is_some_and(|t| {
                             // Exclude the elements that should have been deleted during the first cleanup
                             // and keep the ones left with a TO_DELETE exceeding the retention period.
-                            now_unix_ts < t + retention_duration.num_seconds()
-                                && now_unix_ts + time_interval.num_seconds()
-                                    >= t + retention_duration.num_seconds()
+                            first_start_ts < t + retention_duration.num_seconds()
+                                && second_start_ts >= t + retention_duration.num_seconds()
                         }))
             })
             .count();
@@ -759,14 +787,11 @@ mod tests {
                         || x.2.is_some_and(|t| {
                             // Exclude the elements that should have been deleted during the first cleanup
                             // and keep the ones left with a TO_DELETE exceeding the retention period.
-                            now_unix_ts < t + retention_duration.num_seconds()
-                                && now_unix_ts + time_interval.num_seconds()
-                                    >= t + retention_duration.num_seconds()
+                            first_start_ts < t + retention_duration.num_seconds()
+                                && second_start_ts >= t + retention_duration.num_seconds()
                         }))
             })
             .count();
-
-        let second_cleanup_log = &cleanup_history[2];
 
         assert_eq!(
             second_cleanup_log.deleted_folders().len(),
@@ -779,7 +804,7 @@ mod tests {
         assert!(second_cleanup_log.failed_folders().is_empty());
 
         // All subsequent cleanup must not have marked or deleted anything.
-        assert!(cleanup_history.iter().rev().skip(2).all(|x| {
+        assert!(cleanup_history.iter().skip(2).all(|x| {
             x.failed_folders().is_empty()
                 && x.deleted_folders().is_empty()
                 && x.marked_folders().is_empty()
