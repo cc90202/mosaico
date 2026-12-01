@@ -12,8 +12,60 @@ edition = "2024"
 rust-version = "1.100"
 
 [workspace.lints.cargo]
-# Fail the build on dependencies declared but never used (stable since Rust 1.100).
+# Cargo 1.100's dependency lints, all `deny`: `-D warnings` does not reach Cargo's lints.
+# A dependency the build being run does not use.
 unused_dependencies = "deny"
+# A [workspace.dependencies] entry no member inherits.
+unused_workspace_dependencies = "deny"
+# A [workspace.package] field no member inherits.
+unused_workspace_package_fields = "deny"
+
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+unused_lifetimes = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+undocumented_unsafe_blocks = "warn"
+allow_attributes_without_reason = "warn"
+let_underscore_must_use = "warn"
+cast_possible_truncation = "warn"
+too_many_lines = "warn"
+large_futures = "warn"
+complexity = { level = "warn", priority = -1 }
+correctness = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+cast_lossless = "warn"
+manual_let_else = "warn"
+map_unwrap_or = "warn"
+needless_pass_by_ref_mut = "warn"
+needless_pass_by_value = "warn"
+or_fun_call = "warn"
+single_match_else = "warn"
+trivially_copy_pass_by_ref = "warn"
+unchecked_time_subtraction = "warn"
+uninlined_format_args = "warn"
+unnested_or_patterns = "warn"
+unused_async = "warn"
+use_self = "warn"
+ignore_without_reason = "warn"
+# Copies and by-value/by-reference passing, beyond the Filament set.
+redundant_clone = "warn"
+implicit_clone = "warn"
+cloned_instead_of_copied = "warn"
+large_types_passed_by_value = "warn"
+ref_option = "warn"
 
 [workspace.dependencies]
 # Internal crates
