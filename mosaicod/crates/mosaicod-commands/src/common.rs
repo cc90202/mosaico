@@ -2,11 +2,17 @@
 
 use std::sync::Arc;
 use std::sync::OnceLock;
+use std::thread;
 
 use mosaicod_config::{self as config, default};
 use mosaicod_core::{self as core, error::PublicResult as Result};
 use mosaicod_db as db;
+use mosaicod_facade as facade;
+use mosaicod_query as query;
 use mosaicod_store as store;
+use signal_hook::{consts::SIGINT, consts::SIGTERM, iterator::Signals};
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, info};
 
 /// Stores startup time.
 static STARTUP_TIME: OnceLock<std::time::Instant> = OnceLock::new();
@@ -21,6 +27,108 @@ pub(crate) fn startup_time() -> &'static std::time::Instant {
     STARTUP_TIME.get().expect(
         "Startup time not initialized, plase call `common::pin_startup_time()` before accessing.",
     )
+}
+
+/// Builds the database configuration from the process parameters, with a pool of
+/// `max_connections` connections.
+fn db_config_with(max_connections: u32) -> Result<db::Config> {
+    let params = default::params();
+
+    Ok(db::Config {
+        db_url: params.db_url.value.parse().map_err(|_| {
+            core::Error::invalid_configuration(
+                params.db_url.env.clone(),
+                "unable to parse".to_owned(),
+            )
+        })?,
+        user: params.db_user.value.clone(),
+        password: params.db_password.value.clone(),
+        max_connections,
+    })
+}
+
+/// Database configuration for long running commands, with the pool size set by
+/// the `max_db_connections` parameter.
+pub(crate) fn db_config() -> Result<db::Config> {
+    db_config_with(default::params().max_db_connections.value.get())
+}
+
+/// Database configuration for short lived CLI commands.
+///
+/// Uses a single connection, since these commands run one operation at a time.
+pub(crate) fn cli_db_config() -> Result<db::Config> {
+    db_config_with(1)
+}
+
+/// Builds the facade context used by the CLI commands that act on the store and
+/// the database (e.g. `api-key`, `hook`).
+pub(crate) fn init_cli_context(rt: &tokio::runtime::Runtime) -> Result<facade::Context> {
+    let store = init_store()?;
+    let ts_gw = Arc::new(query::TimeseriesEngine::try_new(store.clone(), 0)?);
+    let db = init_db(rt, &cli_db_config()?)?;
+
+    Ok(facade::Context::new(store, db, ts_gw))
+}
+
+/// Resources needed by the long running commands (`server`, `cleanup`, ...).
+pub(crate) struct Services {
+    pub(crate) rt: tokio::runtime::Runtime,
+    pub(crate) store: store::StoreRef,
+    pub(crate) db: db::Database,
+    pub(crate) db_config: db::Config,
+}
+
+/// Starts the runtime, the store and the database connection, in this order.
+pub(crate) fn init_services() -> Result<Services> {
+    info!("startup multi-threaded runtime");
+    let rt = init_runtime()?;
+
+    info!("startup store");
+    let store = init_store()?;
+    check_store_connectivity(&rt, &store)?;
+
+    let db_config = db_config()?;
+
+    info!("startup database connection");
+    let db = init_db(&rt, &db_config)?;
+
+    Ok(Services {
+        rt,
+        store,
+        db,
+        db_config,
+    })
+}
+
+/// Returns a token that is cancelled when the process receives `SIGINT` or `SIGTERM`,
+/// so a running loop can exit gracefully.
+pub(crate) fn termination_token() -> Result<CancellationToken> {
+    let token = CancellationToken::new();
+
+    forward_termination_signals({
+        let token = token.clone();
+        move || token.cancel()
+    })?;
+
+    Ok(token)
+}
+
+/// Calls `on_signal` every time the process receives `SIGINT` or `SIGTERM`, from a
+/// background thread, so a running command can shut down gracefully.
+pub(crate) fn forward_termination_signals(on_signal: impl Fn() + Send + 'static) -> Result<()> {
+    // (cabba) NOTE: maybe we need to return a more specific error ?
+    let mut signals = Signals::new([SIGINT, SIGTERM]).map_err(|_| {
+        core::Error::internal(Some("unable to create termination signal".to_owned()))
+    })?;
+
+    thread::spawn(move || {
+        for sig in signals.forever() {
+            debug!("received signal {:?}", sig);
+            on_signal();
+        }
+    });
+
+    Ok(())
 }
 
 pub(crate) fn init_db(rt: &tokio::runtime::Runtime, config: &db::Config) -> Result<db::Database> {
