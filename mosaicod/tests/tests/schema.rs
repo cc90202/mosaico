@@ -1,4 +1,7 @@
-#![allow(unused_crate_dependencies)]
+#![allow(
+    unused_crate_dependencies,
+    reason = "each test target uses only part of the dependencies of the tests crate"
+)]
 
 //! Schema related testing functions
 use std::collections::HashMap;

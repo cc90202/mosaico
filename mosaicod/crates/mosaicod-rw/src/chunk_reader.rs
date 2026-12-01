@@ -4,6 +4,7 @@ use parquet::arrow::arrow_reader::{ParquetRecordBatchReader, ParquetRecordBatchR
 
 use super::Error;
 
+#[derive(Debug)]
 pub enum Reader {
     /// Parquet file format: <https://parquet.apache.org/docs/file-format/>.
     Parquet {
@@ -21,6 +22,7 @@ impl Reader {
         })
     }
 }
+#[derive(Debug)]
 pub struct ChunkReader {
     reader: Reader,
 }

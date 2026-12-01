@@ -20,6 +20,7 @@ pub type TopicMetadata = types::TopicMetadata<marshal::JsonMetadataBlob>;
 pub type TopicOntologyMetadata = types::TopicOntologyMetadata<marshal::JsonMetadataBlob>;
 pub type TopicInfo = types::TopicInfo<marshal::JsonMetadataBlob>;
 
+#[derive(Debug)]
 pub struct TopicStreamingReadParams {
     pub metadata: TopicMetadata,
     /// `None` if the topic has no data.
@@ -28,7 +29,6 @@ pub struct TopicStreamingReadParams {
 }
 
 pub(super) mod internal {
-    use mosaicod_core::error::PublicError;
     use mosaicod_core::types::TopicTimeWindowInfo;
 
     use super::*;
@@ -162,7 +162,7 @@ pub(super) mod internal {
     /// Returns the topic arrow schema.
     /// The serialization format is required to extract the schema.
     /// It can be retrieved using [`metadata`] function.
-    #[allow(dead_code)]
+    #[allow(dead_code, reason = "not called yet, kept next to `metadata`")]
     pub async fn arrow_schema(
         ts_engine: query::TimeseriesEngineRef,
         topic_record: &db::TopicRecord,
@@ -222,7 +222,7 @@ pub(super) mod internal {
     }
 }
 
-#[derive(PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum Status {
     /// The topic has just been created. Still no data has been uploaded.
     Empty,
@@ -578,6 +578,7 @@ pub async fn streaming_read_prepare(
 ///
 /// While this struct exists, the underlying topic is mutably borrowed, preventing
 /// any other operations (such as locking or concurrent reads) until [`HandleWriter::finalize`] is called.
+#[derive(Debug)]
 pub struct HandleWriter {
     topic_id: i32,
 

@@ -10,7 +10,7 @@ use super::{Error, JsonMetadataBlob};
 /// ```json
 /// { "id": "…", "type": "topic_uploaded", "data": { … } }
 /// ```
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct JsonHookEvent {
     /// The same across retries of the event, and across the hooks it's sent to.
     id: String,
@@ -55,7 +55,7 @@ impl JsonHookEvent {
 }
 
 /// `type` is the variant's name, as given by [`types::HookEvent::name`].
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 enum JsonHookEventKind {
     TopicUploaded(JsonTopicUploaded),
@@ -63,7 +63,7 @@ enum JsonHookEventKind {
 }
 
 /// `created_at` is in Unix nanoseconds, here and in [`JsonSessionUploaded`].
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 struct JsonTopicUploaded {
     topic: String,
     sequence: String,
@@ -73,7 +73,7 @@ struct JsonTopicUploaded {
     created_at: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 struct JsonSessionUploaded {
     session: String,
     sequence: String,

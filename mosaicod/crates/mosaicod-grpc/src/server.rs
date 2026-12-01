@@ -15,6 +15,7 @@ use tracing::{debug, error, info, warn};
 
 /// Mosaico server.
 /// Handles incoming requests and manages the database and store.
+#[derive(Debug)]
 pub struct Server {
     /// Shutdown notifier used to signal server shutdown.
     pub shutdown: grpc_common::ShutdownNotifier,
@@ -28,13 +29,13 @@ pub struct Server {
     db: db::Database,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct TlsConfig {
     pub certificate_file: std::path::PathBuf,
     pub private_key_file: std::path::PathBuf,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Options {
     host: IpAddr,
 

@@ -35,6 +35,7 @@ pub struct GlobalArgs {
 }
 
 /// What the global flags resolved to, for the command being run.
+#[derive(Debug)]
 pub struct Context {
     pub(crate) is_json_output: bool,
 }

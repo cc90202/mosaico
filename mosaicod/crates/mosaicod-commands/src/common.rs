@@ -238,12 +238,14 @@ mod tests {
     impl EnvVarGuard {
         fn unset(key: &'static str) -> Self {
             let original = std::env::var(key).ok();
+            // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
             unsafe { std::env::remove_var(key) };
             Self { key, original }
         }
 
         fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
             let original = std::env::var(key).ok();
+            // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
             unsafe { std::env::set_var(key, value) };
             Self { key, original }
         }
@@ -252,8 +254,14 @@ mod tests {
     impl Drop for EnvVarGuard {
         fn drop(&mut self) {
             match &self.original {
-                Some(value) => unsafe { std::env::set_var(self.key, value) },
-                None => unsafe { std::env::remove_var(self.key) },
+                Some(value) => {
+                    // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
+                    unsafe { std::env::set_var(self.key, value) }
+                }
+                None => {
+                    // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
+                    unsafe { std::env::remove_var(self.key) }
+                }
             }
         }
     }

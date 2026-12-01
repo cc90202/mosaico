@@ -33,6 +33,7 @@ enum ActionPerformed {
 }
 
 /// This is the entry point to create, configure and run a cleanup routine.
+#[derive(Debug)]
 pub struct Cleanup {
     db: db::Database,
     store: store::StoreRef,
@@ -298,11 +299,26 @@ impl Cleanup {
 
 #[cfg(test)]
 mod tests {
-    use mosaicod_core::types;
     use mosaicod_store as store;
     use rand::seq::IteratorRandom;
 
     use super::*;
+
+    /// Sets the modification time of the file at `path`.
+    ///
+    /// Replaces the deprecated `filetime::set_file_mtime` with `std::fs::File::set_times`.
+    fn set_file_mtime(
+        path: impl AsRef<std::path::Path>,
+        time: filetime::FileTime,
+    ) -> std::io::Result<()> {
+        let seconds = u64::try_from(time.unix_seconds()).map_err(std::io::Error::other)?;
+        let modified =
+            std::time::UNIX_EPOCH + std::time::Duration::new(seconds, time.nanoseconds());
+        std::fs::File::options()
+            .write(true)
+            .open(path)?
+            .set_times(std::fs::FileTimes::new().set_modified(modified))
+    }
 
     struct TestContext {
         db: db::testing::Database,
@@ -384,7 +400,7 @@ mod tests {
                     rand::random_range(now - retention_duration.num_seconds() * 2..=now),
                     0,
                 );
-                filetime::set_file_mtime(&to_delete_marker_file_path, rnd_time).unwrap();
+                set_file_mtime(&to_delete_marker_file_path, rnd_time).unwrap();
 
                 seqs_info.push((pis, None, Some(rnd_time.seconds())));
             } else {
@@ -455,7 +471,7 @@ mod tests {
 
                     std::fs::File::create(&to_delete_marker_file_path).unwrap();
 
-                    filetime::set_file_mtime(
+                    set_file_mtime(
                         &to_delete_marker_file_path,
                         filetime::FileTime::from_unix_time(seq_to_delete_created_at, 0),
                     )
@@ -804,7 +820,7 @@ mod tests {
             .root
             .join(pis.root())
             .join(TO_DELETE_MARKER_FILE_NAME);
-        filetime::set_file_mtime(
+        set_file_mtime(
             &marker_disk_path,
             filetime::FileTime::from_unix_time(
                 filetime::FileTime::now().unix_seconds() - marker_age_seconds,
@@ -936,7 +952,7 @@ mod tests {
         );
 
         // Once the fresh marker expires, the folder is deleted as usual.
-        filetime::set_file_mtime(
+        set_file_mtime(
             &marker_disk_path,
             filetime::FileTime::from_unix_time(
                 filetime::FileTime::now().unix_seconds() - retention_duration.num_seconds() - 60,

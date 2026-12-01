@@ -14,12 +14,7 @@ use datafusion::execution::disk_manager::DiskManagerBuilder;
 use datafusion::execution::memory_pool::GreedyMemoryPool;
 use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
 use datafusion::functions::core::expr_ext::FieldAccessor;
-use datafusion::functions::regex::expr_fn::regexp_like;
 use datafusion::functions_aggregate::expr_fn::{count, max, min};
-use datafusion::functions_nested::expr_fn::{
-    array_distinct, array_element, array_has, array_has_any, array_intersect, array_max, array_min,
-    cardinality, make_array,
-};
 use datafusion::prelude::*;
 use datafusion::scalar::ScalarValue;
 use mosaicod_config::default;
@@ -32,6 +27,7 @@ use super::{Error, IndexSpecifier, OntologyField, OntologyPredicateGroup, Op, Va
 
 pub type TimeseriesEngineRef = Arc<TimeseriesEngine>;
 
+#[derive(Debug)]
 pub struct TimeseriesEngine {
     runtime: Arc<RuntimeEnv>,
     store: Arc<store::Store>,
@@ -127,7 +123,7 @@ impl TimeseriesEngine {
     }
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct TimeseriesResult {
     data_frame: DataFrame,
 }

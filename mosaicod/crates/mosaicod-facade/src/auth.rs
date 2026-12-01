@@ -22,6 +22,7 @@ pub enum TokenError {
     Other(BoxPublicError),
 }
 
+#[derive(Debug)]
 pub struct Handle {
     api_key: types::ApiKey,
 }

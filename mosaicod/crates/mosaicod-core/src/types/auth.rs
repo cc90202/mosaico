@@ -343,7 +343,7 @@ impl TryFrom<u8> for Permissions {
 /// * the associated permissions (like: read, write, ..)
 /// * a description to keep track of the purpose of the key
 /// * an optional expire date.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct ApiKey {
     pub key: Token,
 

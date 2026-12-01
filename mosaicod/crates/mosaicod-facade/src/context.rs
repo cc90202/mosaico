@@ -6,7 +6,7 @@ use mosaicod_store as store;
 ///
 /// Contains references to the store, database, and timeseries engine
 /// that facade functions require to perform their operations.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Context {
     pub store: store::StoreRef,
     pub db: db::Database,

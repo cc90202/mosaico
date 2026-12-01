@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use arrow::{array::RecordBatch, datatypes::Schema, datatypes::SchemaRef};
 use mosaicod_core::types;
-use mosaicod_ext;
 
 use super::{Error, writer::Writer};
 
@@ -25,6 +24,7 @@ pub struct ChunkMetadata {
 ///
 /// During the writing process, it also collects statistics about the data being serialized, which can be
 /// accessed via the `InMemoryChunkEncoder::statistics` method.
+#[derive(Debug)]
 pub struct InMemoryChunkEncoder {
     pub format: types::Format,
     writer: Writer,

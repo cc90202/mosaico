@@ -18,6 +18,7 @@ pub type DatabaseType = sqlx::Postgres;
 pub const UNREGISTERED: i32 = -1;
 
 /// This enum is used to tell whether a SELECT should acquire a shared or exclusive lock on the rows returned by the query.
+#[derive(Debug)]
 pub enum RowLocking {
     /// No locking is applied on the row.
     None,
@@ -41,6 +42,7 @@ pub trait AsExec {
 /// This structure provides control over the transaction lifecycle—allowing
 /// for atomic operations that can either be permanently saved
 /// ([`Tx::commit`]) or discarded ([`Tx::rollback`]).
+#[derive(Debug)]
 pub struct Tx<'a> {
     inner: sqlx::Transaction<'a, DatabaseType>,
 }
@@ -64,6 +66,7 @@ impl<'a> AsExec for Tx<'a> {
 }
 
 /// The **Connection** truct, designed to hold a reference to a core resource pool.
+#[derive(Debug)]
 pub struct Cx<'a> {
     inner: &'a Pool<DatabaseType>,
 }
@@ -93,9 +96,30 @@ pub struct Config {
     pub max_connections: u32,
 }
 
+/// Hides the password, so the configuration can be logged.
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("db_url", &self.db_url.as_str())
+            .field("user", &self.user)
+            .field("password", &"<hidden>")
+            .field("max_connections", &self.max_connections)
+            .finish()
+    }
+}
+
 #[derive(Clone)]
 pub struct Database {
     pool: Pool<DatabaseType>,
+}
+
+/// Shows only the pool size, without the connection options.
+impl std::fmt::Debug for Database {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Database")
+            .field("pool_size", &self.pool.size())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Database {
@@ -143,6 +167,7 @@ pub mod testing {
     use std::ops::Deref;
 
     /// A wrapper around the [`Database`] struct for testing purposes.
+    #[derive(Debug)]
     pub struct Database {
         inner: super::Database,
     }

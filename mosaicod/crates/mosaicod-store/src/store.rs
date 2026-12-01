@@ -256,6 +256,7 @@ impl Builder {
     }
 }
 
+#[derive(Debug)]
 pub struct ObjectMeta {
     pub size: usize,
     pub last_modified: chrono::DateTime<chrono::Utc>,
@@ -530,7 +531,7 @@ pub mod testing {
 
     use super::*;
 
-    #[derive(Clone)]
+    #[derive(Debug, Clone)]
     pub struct Store {
         inner: super::StoreRef,
         pub root: std::path::PathBuf,

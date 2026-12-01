@@ -44,7 +44,10 @@ impl MetadataBlob for JsonMetadataBlob {
         Ok(serde_json::to_string(&self.0).map_err(|e| Error::SerializationError(e.to_string())))?
     }
 
-    #[allow(refining_impl_trait)]
+    #[allow(
+        refining_impl_trait,
+        reason = "returns a more precise type than the trait declares"
+    )]
     fn try_from_str(v: &str) -> Result<Self, Error> {
         let json =
             serde_json::from_str(v).map_err(|e| Error::DeserializationError(e.to_string()))?;
@@ -60,7 +63,10 @@ impl MetadataBlob for JsonMetadataBlob {
         Ok(serde_json::to_vec(&self).map_err(|e| Error::SerializationError(e.to_string())))?
     }
 
-    #[allow(refining_impl_trait)]
+    #[allow(
+        refining_impl_trait,
+        reason = "returns a more precise type than the trait declares"
+    )]
     fn try_from_slice(bytes: &[u8]) -> Result<Self, Error> {
         let json = serde_json::from_slice(bytes)
             .map_err(|e| Error::DeserializationError(e.to_string()))?;

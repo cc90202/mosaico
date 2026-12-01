@@ -24,6 +24,19 @@ pub struct ApiKeyRecord {
     pub(crate) expiration_unix_timestamp: Option<i64>,
 }
 
+/// Leaves out the payload, which is the secret part of the API key.
+impl std::fmt::Debug for ApiKeyRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ApiKeyRecord")
+            .field("fingerprint", &String::from_utf8_lossy(&self.fingerprint))
+            .field("permissions", &self.permissions)
+            .field("description", &self.description)
+            .field("creation_unix_timestamp", &self.creation_unix_timestamp)
+            .field("expiration_unix_timestamp", &self.expiration_unix_timestamp)
+            .finish_non_exhaustive()
+    }
+}
+
 impl TryFrom<ApiKeyRecord> for types::ApiKey {
     type Error = types::auth::ApiKeyError;
 

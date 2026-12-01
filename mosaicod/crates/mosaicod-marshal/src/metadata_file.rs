@@ -13,7 +13,7 @@ type Error = types::MetadataError;
 // SEQUENCE
 // ////////////////////////////////////////////////////////////////////////////
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct JsonSequenceMetadata {
     pub user_metadata: JsonMetadataBlob,
 }

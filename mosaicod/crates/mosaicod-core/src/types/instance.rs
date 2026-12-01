@@ -64,6 +64,7 @@ impl std::fmt::Display for InstanceKind {
 
 /// The derived liveness of a registered `mosaicod` process (see `mosaicod ps`), based on how
 /// long it's been since the process last sent a heartbeat.
+#[derive(Debug)]
 pub enum InstanceStatus {
     /// Heartbeat received recently; the process is presumed running.
     Alive,

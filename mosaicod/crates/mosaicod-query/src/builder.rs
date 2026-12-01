@@ -2,6 +2,7 @@ use super::{Error, IsSupportedOp, OntologyPredicateGroup, Op, Value};
 
 const EMPTY_CLAUSE: &str = "()";
 
+#[derive(Debug)]
 pub struct CompiledClause {
     clause: String,
     values: Vec<Value>,

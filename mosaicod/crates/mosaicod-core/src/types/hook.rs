@@ -10,7 +10,7 @@ pub struct Hook {
 }
 
 /// Something hooks are told about. `M` is the type of the topic's user metadata.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub enum HookEvent<M> {
     /// A topic's upload finished and the topic is finalized.
     TopicUploaded(TopicMetadata<M>),

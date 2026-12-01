@@ -1,4 +1,3 @@
-use std::convert::Into;
 use std::fs;
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::sync::Arc;
@@ -40,6 +39,7 @@ fn format_endpoint(host: &str, port: u16, tls: bool) -> String {
     format!("http://{host}:{port}")
 }
 
+#[derive(Debug)]
 pub struct ServerBuilder {
     host: IpAddr,
     tls: Option<grpc::TlsConfig>,
@@ -164,6 +164,7 @@ impl ServerBuilder {
 ///     server.shutdown().await;
 /// }
 /// ```
+#[derive(Debug)]
 pub struct Server {
     shutdown: grpc_common::ShutdownNotifier,
     server_join_handle: tokio::task::JoinHandle<()>,
@@ -212,7 +213,7 @@ impl Server {
 type InterceptedChannel =
     interceptor::InterceptedService<tonic::transport::Channel, ApiKeyInterceptor>;
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct ApiKeyInterceptor {
     api_key: Option<String>,
 }
@@ -228,6 +229,7 @@ impl tonic::service::Interceptor for ApiKeyInterceptor {
     }
 }
 
+#[derive(Debug)]
 pub struct ClientBuilder {
     url: url::Url,
     tls: Option<tonic::transport::ClientTlsConfig>,
@@ -334,6 +336,7 @@ impl ClientBuilder {
     }
 }
 /// A dummy client that communicates to mosaicod.
+#[derive(Debug)]
 pub struct Client<T = InterceptedChannel> {
     client: FlightServiceClient<T>,
 }

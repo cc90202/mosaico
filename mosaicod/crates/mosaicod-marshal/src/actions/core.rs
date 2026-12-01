@@ -35,6 +35,7 @@ impl core::error::PublicError for ActionError {
 }
 
 /// Represents the list of actions allowed in the system.
+#[derive(Debug)]
 pub enum ActionRequest {
     /// Creates a new sequence in the system.
     ///
@@ -159,6 +160,7 @@ impl ActionRequest {
 
 /// `Action.body`/`arrow_flight::Result.body` values, as raw protobuf binary.
 /// Actions with no meaningful response just send zero bytes.
+#[derive(Debug)]
 pub enum ActionResponse {
     SequenceCreate(()),
     SequenceDelete(()),

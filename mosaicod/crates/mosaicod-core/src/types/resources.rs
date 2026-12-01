@@ -144,7 +144,10 @@ impl TopicPathInStore {
         format!("{TOPIC_FOLDER_PREFIX}{id}")
     }
 
-    #[allow(clippy::new_without_default)]
+    #[allow(
+        clippy::new_without_default,
+        reason = "`new` generates a random folder name, which a `Default` impl would hide"
+    )]
     pub fn new() -> Self {
         Self(Self::generate_random_folder_name())
     }
@@ -472,7 +475,10 @@ impl std::fmt::Display for SequenceLocator {
 pub struct SequencePathInStore(String);
 
 impl SequencePathInStore {
-    #[allow(clippy::new_without_default)]
+    #[allow(
+        clippy::new_without_default,
+        reason = "`new` generates a random folder name, which a `Default` impl would hide"
+    )]
     pub fn new() -> Self {
         Self(Self::generate_random_folder_name())
     }
@@ -515,6 +521,7 @@ impl std::fmt::Display for SequencePathInStore {
     }
 }
 
+#[derive(Debug)]
 pub struct SequenceMetadata<M> {
     /// Timestamp of the sequence creation.
     pub created_at: super::Timestamp,

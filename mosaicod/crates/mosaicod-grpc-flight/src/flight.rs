@@ -20,6 +20,7 @@ use tracing::error;
 
 use crate::endpoint;
 
+#[derive(Debug)]
 pub struct Service {
     store: store::StoreRef,
     db: db::Database,

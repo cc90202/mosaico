@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 /// Used to handle placeholders across different stacked compilers.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Placeholder {
     counter: Arc<AtomicUsize>,
 }

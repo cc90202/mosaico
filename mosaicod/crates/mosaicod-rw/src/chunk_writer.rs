@@ -6,6 +6,7 @@ use tracing::debug;
 
 use super::*;
 
+#[derive(Debug)]
 pub struct SerializedChunk {
     pub path: std::path::PathBuf,
     pub ontology_stats: types::OntologyModelStats,
@@ -33,6 +34,18 @@ pub struct ChunkWriter<W> {
 
     /// Callback used to format file path when new data needs to be serialized.
     path_provider: Box<dyn Fn(usize) -> std::path::PathBuf + Send>,
+}
+
+/// The path provider is a closure without `Debug`: it is left out.
+impl<W: std::fmt::Debug> std::fmt::Debug for ChunkWriter<W> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChunkWriter")
+            .field("format", &self.format)
+            .field("schema", &self.schema)
+            .field("write_target", &self.write_target)
+            .field("chunk_count", &self.chunk_count)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<W> ChunkWriter<W> {

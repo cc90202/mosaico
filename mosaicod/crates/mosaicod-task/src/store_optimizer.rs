@@ -75,6 +75,7 @@ struct AcquiredTopic {
     opt_path_in_store: types::TopicPathInStore,
 }
 
+#[derive(Debug)]
 pub struct StoreOptimizer {
     db: db::Database,
     store: store::StoreRef,

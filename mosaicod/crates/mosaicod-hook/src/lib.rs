@@ -40,7 +40,7 @@ impl mosaicod_core::error::PublicError for Error {
 /// Hands events to the worker that delivers them.
 ///
 /// Cloning is cheap, and every clone feeds the same worker.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Dispatcher {
     tx: mpsc::Sender<Event>,
 }

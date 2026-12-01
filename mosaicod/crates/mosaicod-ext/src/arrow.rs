@@ -268,6 +268,7 @@ fn array_from_flat_field_name(
     Ok(current_array)
 }
 
+#[derive(Debug)]
 pub struct SchemaFlattenerIter {
     // A queue to hold fields, their current name prefix and whether they are inside
     // a list of structs.
@@ -616,8 +617,7 @@ pub fn ontology_model_stats_from_schema(schema: &SchemaRef) -> types::OntologyMo
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing {
-    use arrow::array::{Int64Array, LargeBinaryBuilder, ListBuilder, RecordBatch, StringBuilder};
-    use arrow::datatypes::{DataType, Field, Schema};
+    use arrow::array::{Int64Array, LargeBinaryBuilder, ListBuilder, StringBuilder};
 
     use super::*;
 
@@ -789,9 +789,6 @@ pub mod testing {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
-    use arrow::datatypes::{Field, Schema};
 
     use super::*;
 

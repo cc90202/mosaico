@@ -8,7 +8,7 @@ use crate::param::Param;
 
 /// Source of mosaicod's own parameters: the `[server]`, `[database]`, ... sections of
 /// `config.toml` and the `MOSAICOD_*` env vars. Builds [`Params`].
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct DefaultConfig {
     skip_db_config: bool,
 }

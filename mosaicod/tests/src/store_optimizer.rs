@@ -3,6 +3,7 @@ use mosaicod_db as db;
 use mosaicod_grpc_common as grpc_common;
 use mosaicod_store as store;
 use mosaicod_task as task;
+#[derive(Debug)]
 pub struct Builder {
     time_interval: types::Duration,
     max_file_size: usize,
@@ -59,6 +60,7 @@ impl Builder {
 }
 
 /// A handle for the store optimizer routine.
+#[derive(Debug)]
 pub struct Handle {
     shutdown: grpc_common::ShutdownNotifier,
     join_handle: tokio::task::JoinHandle<()>,

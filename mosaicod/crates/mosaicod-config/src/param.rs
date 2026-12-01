@@ -13,12 +13,12 @@ use crate::builder::Env;
 pub trait ParamVisibility {}
 
 /// Marker used to specify that a parameers needs to be hidden from prints.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Hidden;
 impl ParamVisibility for Hidden {}
 
 /// Marker for default parameter visibility.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Plain;
 impl ParamVisibility for Plain {}
 
@@ -232,11 +232,13 @@ mod tests {
     #[test]
     fn optional_or_file_uses_plain_value_when_set() {
         let name = "TEST_OPTIONAL_OR_FILE_PLAIN";
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "plain-value") };
 
         let result =
             Param::<String>::optional_or_file(name, &Env::process(), None, "default".to_owned());
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
 
         assert_eq!(result.unwrap().value, "plain-value");
@@ -249,11 +251,13 @@ mod tests {
 
         let path = std::env::temp_dir().join("mosaicod_test_optional_or_file_secret");
         std::fs::write(&path, " secret-from-file\n").unwrap();
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(&file_env, path.to_str().unwrap()) };
 
         let result =
             Param::<String>::optional_or_file(name, &Env::process(), None, "default".to_owned());
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(&file_env) };
         let _ = std::fs::remove_file(&path);
 
@@ -276,13 +280,17 @@ mod tests {
         let name = "TEST_OPTIONAL_OR_FILE_BOTH";
         let file_env = format!("{name}_FILE");
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "plain-value") };
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(&file_env, "/does/not/matter") };
 
         let result =
             Param::<String>::optional_or_file(name, &Env::process(), None, "default".to_owned());
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(&file_env) };
 
         assert!(matches!(
@@ -304,10 +312,12 @@ mod tests {
     #[test]
     fn required_or_file_uses_plain_value_when_set() {
         let name = "TEST_REQUIRED_OR_FILE_PLAIN";
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "plain-value") };
 
         let result = Param::<String>::required_or_file(name, &Env::process(), None);
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
 
         assert_eq!(result.unwrap().value, "plain-value");
@@ -320,10 +330,12 @@ mod tests {
 
         let path = std::env::temp_dir().join("mosaicod_test_required_or_file_secret");
         std::fs::write(&path, "secret-from-file\n").unwrap();
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(&file_env, path.to_str().unwrap()) };
 
         let result = Param::<String>::required_or_file(name, &Env::process(), None);
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(&file_env) };
         let _ = std::fs::remove_file(&path);
 
@@ -335,12 +347,16 @@ mod tests {
         let name = "TEST_REQUIRED_OR_FILE_BOTH";
         let file_env = format!("{name}_FILE");
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "plain-value") };
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(&file_env, "/does/not/matter") };
 
         let result = Param::<String>::required_or_file(name, &Env::process(), None);
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(&file_env) };
 
         assert!(matches!(
@@ -375,10 +391,12 @@ mod tests {
     #[test]
     fn optional_env_wins_over_file_value() {
         let name = "TEST_OPTIONAL_ENV_OVER_FILE";
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "7") };
 
         let result = Param::<u32>::optional(name, &Env::process(), Some(42), 0).unwrap();
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
 
         assert_eq!(result.value, 7);
@@ -388,10 +406,12 @@ mod tests {
     fn optional_errors_on_unparsable_env() {
         // e.g. `MOSAICOD_PORT=abc` is a configuration error, not a panic.
         let name = "TEST_OPTIONAL_UNPARSABLE_ENV";
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "abc") };
 
         let result = Param::<u32>::optional(name, &Env::process(), Some(42), 0);
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
 
         let ErrorKind::InvalidConfiguration(msg) = result.unwrap_err().error().kind().clone()
@@ -408,11 +428,13 @@ mod tests {
     #[test]
     fn optional_non_zero_errors_on_zero_env() {
         let name = "TEST_OPTIONAL_NON_ZERO_ZERO_ENV";
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "0") };
 
         let result =
             Param::<NonZero<usize>>::optional(name, &Env::process(), None, NonZero::<usize>::MIN);
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
 
         assert!(matches!(
@@ -426,6 +448,7 @@ mod tests {
         // e.g. `MOSAICOD_*=` is treated as unset, so the config file value
         // is used instead of being overridden by an empty string.
         let name = "TEST_OPTIONAL_EMPTY_ENV_OVER_CONFIG_FILE";
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "") };
 
         let result = Param::<String>::optional(
@@ -436,6 +459,7 @@ mod tests {
         )
         .unwrap();
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
 
         assert_eq!(result.value, "value");
@@ -475,10 +499,12 @@ mod tests {
     fn required_non_zero_errors_on_zero_env() {
         // e.g. `MOSAICOD_DEFAULT_PARALLELISM=0` is a configuration error, not a panic.
         let name = "TEST_REQUIRED_NON_ZERO_ZERO_ENV";
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "0") };
 
         let result = Param::<NonZero<usize>>::required(name, &Env::process(), NonZero::new(4));
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
 
         assert!(matches!(
@@ -509,6 +535,7 @@ mod tests {
     #[test]
     fn optional_or_file_env_wins_over_config_file_path() {
         let name = "TEST_OPTIONAL_OR_FILE_ENV_OVER_CONFIG_PATH";
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "plain-value") };
 
         let result = Param::<String>::optional_or_file(
@@ -518,6 +545,7 @@ mod tests {
             "default".to_owned(),
         );
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
 
         assert_eq!(result.unwrap().value, "plain-value");
@@ -528,10 +556,12 @@ mod tests {
     #[test]
     fn optional_ignores_env_when_ignore_env_true() {
         let name = "TEST_OPTIONAL_IGNORE_ENV";
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "7") };
 
         let result = Param::<u32>::optional(name, &Env::ignored(), Some(42), 0).unwrap();
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
 
         assert_eq!(result.value, 42);
@@ -542,7 +572,9 @@ mod tests {
         let name = "TEST_REQUIRED_OR_FILE_IGNORE_ENV";
         let file_env = format!("{name}_FILE");
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(name, "plain-value") };
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::set_var(&file_env, "/does/not/matter") };
 
         let path = std::env::temp_dir().join("mosaicod_test_required_or_file_ignore_env");
@@ -554,7 +586,9 @@ mod tests {
             Some(path.to_str().unwrap().to_owned()),
         );
 
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(name) };
+        // SAFETY: test-only. `std::env` serializes its own reads and writes, and no foreign code reads the environment while these tests run.
         unsafe { env::remove_var(&file_env) };
         let _ = std::fs::remove_file(&path);
 

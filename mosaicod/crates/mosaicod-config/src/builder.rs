@@ -44,6 +44,7 @@ pub trait ConfigSource: 'static {
 }
 
 /// The environment tier of the configuration, which records every variable read from it.
+#[derive(Debug)]
 pub struct Env {
     /// If set, [`Env::var`] returns `None` for every variable, as if none were set.
     ignore: bool,
@@ -102,6 +103,16 @@ impl Env {
 pub struct ConfigBuilder {
     ignore_env: bool,
     sources: Vec<Box<dyn DynConfigSource>>,
+}
+
+/// The sources are trait objects without `Debug`: shows only how many there are.
+impl std::fmt::Debug for ConfigBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConfigBuilder")
+            .field("ignore_env", &self.ignore_env)
+            .field("sources", &self.sources.len())
+            .finish()
+    }
 }
 
 impl ConfigBuilder {
@@ -256,6 +267,7 @@ fn claim<K: Ord + std::fmt::Display>(
 }
 
 /// The configuration built by a [`ConfigBuilder`]: one value per source.
+#[derive(Debug)]
 pub struct Config {
     values: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
 }
@@ -410,7 +422,7 @@ mod tests {
     #[derive(Default, Deserialize)]
     #[serde(default)]
     struct SameSectionFile {
-        #[allow(dead_code)]
+        #[allow(dead_code, reason = "only deserialized, never read")]
         server: toml::Table,
     }
 
@@ -427,7 +439,7 @@ mod tests {
     #[derive(Default, Deserialize)]
     #[serde(default)]
     struct OtherFile {
-        #[allow(dead_code)]
+        #[allow(dead_code, reason = "only deserialized, never read")]
         other: toml::Table,
     }
 
@@ -475,7 +487,7 @@ mod tests {
     #[derive(Default, Deserialize)]
     struct FlattenedFile {
         #[serde(flatten)]
-        #[allow(dead_code)]
+        #[allow(dead_code, reason = "only deserialized, never read")]
         inner: ExtraFile,
     }
 
@@ -508,7 +520,7 @@ mod tests {
     #[test]
     fn serde_introspect_reads_serde_field_names() {
         #[derive(Deserialize)]
-        #[allow(dead_code)]
+        #[allow(dead_code, reason = "the fields only feed serde introspection")]
         struct Renamed {
             #[serde(rename = "iam")]
             identity: u8,

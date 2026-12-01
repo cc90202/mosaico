@@ -1,4 +1,4 @@
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct SessionMetadata {
     pub locator: super::SessionLocator,
     pub topics: Vec<super::TopicLocator>,

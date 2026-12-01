@@ -15,6 +15,7 @@ pub type SequenceUserMetadata = marshal::JsonMetadataBlob;
 
 pub type SequenceMetadata = types::SequenceMetadata<marshal::JsonMetadataBlob>;
 
+#[derive(Debug)]
 pub struct SequenceInfo {
     pub metadata: SequenceMetadata,
     pub topics: Vec<topic::TopicInfo>,

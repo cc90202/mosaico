@@ -15,7 +15,7 @@ use crate::error::{PublicErrorGrpcExt, Result};
 const MOSAICO_API_KEY_TOKEN: &str = "mosaico-api-key-token";
 
 /// Context used to pass auth data.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct AuthContext {
     permissions: types::auth::Permissions,
 }
@@ -26,7 +26,7 @@ impl AuthContext {
     }
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct AuthLayer {
     context: facade::Context,
 
@@ -65,7 +65,7 @@ impl<S> Layer<S> for AuthLayer {
     }
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct AuthMiddleware<S> {
     inner: S,
     context: facade::Context,

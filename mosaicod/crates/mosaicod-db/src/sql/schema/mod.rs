@@ -1,4 +1,7 @@
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "records mirror the database columns, and some of them are not read yet"
+)]
 
 mod data_catalog;
 pub use data_catalog::*;

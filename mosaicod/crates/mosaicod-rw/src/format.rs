@@ -78,6 +78,7 @@ pub trait ParquetFormatProperties: FormatProperties {
 
 /// Strategy for standard columnar data with fixed-width columns.
 /// Uses Parquet 2.0 with default compression settings.
+#[derive(Debug)]
 pub struct DefaultFormatProperties;
 
 impl AsExtension for DefaultFormatProperties {
@@ -106,6 +107,7 @@ impl ParquetFormatProperties for DefaultFormatProperties {
 /// - Timestamp column is uncompressed for fast range queries
 /// - Bloom filters enabled on timestamp for efficient filtering
 /// - Page-level statistics on timestamp for predicate pushdown.
+#[derive(Debug)]
 pub struct RaggedFormatProperties;
 
 impl RaggedFormatProperties {
@@ -151,6 +153,7 @@ impl ParquetFormatProperties for RaggedFormatProperties {
 /// - Timestamp column is uncompressed for fast range queries
 /// - Bloom filters enabled on timestamp for efficient filtering
 /// - Page-level statistics on timestamp for predicate pushdown.
+#[derive(Debug)]
 pub struct ImageFormatProperties;
 
 impl ImageFormatProperties {

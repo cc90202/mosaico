@@ -16,6 +16,7 @@ use super::Error;
 /// between different components (mainly `query` and `db` modules).
 ///
 /// All complex query logics needs to be implemented inside this facade.
+#[derive(Debug)]
 pub struct Query {}
 
 impl Query {

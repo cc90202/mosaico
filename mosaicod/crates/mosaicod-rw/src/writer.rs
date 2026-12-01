@@ -7,6 +7,7 @@ use parquet::arrow::ArrowWriter;
 use super::Error;
 use crate::ToParquetProperties;
 
+#[derive(Debug)]
 pub struct ParquetWriter(ArrowWriter<Vec<u8>>);
 
 impl std::ops::Deref for ParquetWriter {
@@ -29,6 +30,7 @@ impl ParquetWriter {
     }
 }
 
+#[derive(Debug)]
 pub enum Writer {
     /// Parquet file format <https://parquet.apache.org/docs/file-format/>
     /// (cabba) TODO: evaluate `AsyncArrowWriter`.
