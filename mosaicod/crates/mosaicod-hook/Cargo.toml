@@ -24,3 +24,6 @@ tracing = { workspace = true }
 
 [dev-dependencies]
 httpmock = { workspace = true }
+
+[lints]
+workspace = true

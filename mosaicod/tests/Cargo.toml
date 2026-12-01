@@ -38,8 +38,11 @@ url = { workspace = true }
 tower = { workspace = true }
 ulid = { workspace = true }
 chrono = { workspace = true }
-httpmock = { workspace = true }
 
 [dev-dependencies]
+httpmock = { workspace = true }
 mosaicod-marshal = { workspace = true }
 tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

@@ -31,3 +31,6 @@ mosaicod-store = { workspace = true, features = ["testing"] }
 sqlx = { workspace = true }
 rand = { workspace = true }
 filetime = { workspace = true }
+
+[lints]
+workspace = true
