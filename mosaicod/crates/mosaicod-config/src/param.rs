@@ -126,7 +126,7 @@ where
     /// Precedence: `<NAME>`/`<NAME>_FILE` env, then `file_path` (config file); errors if
     /// none of these resolve to a value.
     #[cfg(test)]
-    pub(crate) fn required_or_file(
+    fn required_or_file(
         env_name: &str,
         env: &Env,
         file_path: Option<String>,
