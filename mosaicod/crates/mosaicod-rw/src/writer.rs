@@ -5,7 +5,7 @@ use mosaicod_core::types;
 use parquet::arrow::ArrowWriter;
 
 use super::Error;
-use crate::ToParquetProperties;
+use crate::{ParquetFormatProperties, ToParquetProperties};
 
 #[derive(Debug)]
 pub struct ParquetWriter(ArrowWriter<Vec<u8>>);

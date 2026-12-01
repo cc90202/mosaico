@@ -80,9 +80,34 @@ pub trait ParquetFormatProperties: FormatProperties {
 // Formats Implementation
 // ////////////////////////////////////////////////////////////////////////////
 
+/// Writer properties of the ZSTD-compressed formats, with optimized timestamp column handling:
+/// - Timestamp column is uncompressed for fast range queries
+/// - Bloom filters enabled on timestamp for efficient filtering
+/// - Page-level statistics on timestamp for predicate pushdown.
+#[expect(
+    clippy::expect_used,
+    reason = "called only with the `COMPRESSION_LEVEL` constants of the formats, which are valid"
+)]
+fn zstd_writer_properties(compression_level: i32) -> WriterProperties {
+    let ts_path = ColumnPath::from(constants::ARROW_SCHEMA_COLUMN_NAME_INDEX_TIMESTAMP);
+
+    WriterProperties::builder()
+        .set_writer_version(WriterVersion::PARQUET_2_0)
+        .set_compression(Compression::ZSTD(
+            ZstdLevel::try_new(compression_level).expect("valid ZSTD compression level"),
+        ))
+        .set_dictionary_enabled(false)
+        .set_statistics_enabled(EnabledStatistics::None)
+        // Timestamp column: uncompressed for fast seeking
+        .set_column_compression(ts_path.clone(), Compression::UNCOMPRESSED)
+        .set_column_statistics_enabled(ts_path.clone(), EnabledStatistics::Page)
+        .set_column_bloom_filter_enabled(ts_path, true)
+        .build()
+}
+
 /// Strategy for standard columnar data with fixed-width columns.
 /// Uses Parquet 2.0 with default compression settings.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct DefaultFormatProperties;
 
 impl AsExtension for DefaultFormatProperties {
@@ -111,7 +136,7 @@ impl ParquetFormatProperties for DefaultFormatProperties {
 /// - Timestamp column is uncompressed for fast range queries
 /// - Bloom filters enabled on timestamp for efficient filtering
 /// - Page-level statistics on timestamp for predicate pushdown.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct RaggedFormatProperties;
 
 impl RaggedFormatProperties {
@@ -133,25 +158,8 @@ impl FormatProperties for RaggedFormatProperties {
 }
 
 impl ParquetFormatProperties for RaggedFormatProperties {
-    #[expect(
-        clippy::expect_used,
-        reason = "the compression level is a valid constant"
-    )]
     fn writer_properties(&self) -> WriterProperties {
-        let ts_path = ColumnPath::from(constants::ARROW_SCHEMA_COLUMN_NAME_INDEX_TIMESTAMP);
-
-        WriterProperties::builder()
-            .set_writer_version(WriterVersion::PARQUET_2_0)
-            .set_compression(Compression::ZSTD(
-                ZstdLevel::try_new(Self::COMPRESSION_LEVEL).expect("valid ZSTD compression level"),
-            ))
-            .set_dictionary_enabled(false)
-            .set_statistics_enabled(EnabledStatistics::None)
-            // Timestamp column: uncompressed for fast seeking
-            .set_column_compression(ts_path.clone(), Compression::UNCOMPRESSED)
-            .set_column_statistics_enabled(ts_path.clone(), EnabledStatistics::Page)
-            .set_column_bloom_filter_enabled(ts_path, true)
-            .build()
+        zstd_writer_properties(Self::COMPRESSION_LEVEL)
     }
 }
 
@@ -161,7 +169,7 @@ impl ParquetFormatProperties for RaggedFormatProperties {
 /// - Timestamp column is uncompressed for fast range queries
 /// - Bloom filters enabled on timestamp for efficient filtering
 /// - Page-level statistics on timestamp for predicate pushdown.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct ImageFormatProperties;
 
 impl ImageFormatProperties {
@@ -183,25 +191,8 @@ impl FormatProperties for ImageFormatProperties {
 }
 
 impl ParquetFormatProperties for ImageFormatProperties {
-    #[expect(
-        clippy::expect_used,
-        reason = "the compression level is a valid constant"
-    )]
     fn writer_properties(&self) -> WriterProperties {
-        let ts_path = ColumnPath::from(constants::ARROW_SCHEMA_COLUMN_NAME_INDEX_TIMESTAMP);
-
-        WriterProperties::builder()
-            .set_writer_version(WriterVersion::PARQUET_2_0)
-            .set_compression(Compression::ZSTD(
-                ZstdLevel::try_new(Self::COMPRESSION_LEVEL).expect("valid ZSTD compression level"),
-            ))
-            .set_dictionary_enabled(false)
-            .set_statistics_enabled(EnabledStatistics::None)
-            // Timestamp column: uncompressed for fast seeking
-            .set_column_compression(ts_path.clone(), Compression::UNCOMPRESSED)
-            .set_column_statistics_enabled(ts_path.clone(), EnabledStatistics::Page)
-            .set_column_bloom_filter_enabled(ts_path, true)
-            .build()
+        zstd_writer_properties(Self::COMPRESSION_LEVEL)
     }
 
     #[expect(
@@ -217,6 +208,63 @@ impl ParquetFormatProperties for ImageFormatProperties {
     }
 }
 
+/// The properties of a format chosen at runtime from a [`types::Format`].
+///
+/// Each call is dispatched to the format's properties with a `match`, without a
+/// trait object: no allocation and no virtual call.
+#[derive(Debug, Clone, Copy)]
+pub enum AnyFormatProperties {
+    Default(DefaultFormatProperties),
+    Ragged(RaggedFormatProperties),
+    Image(ImageFormatProperties),
+}
+
+impl AsExtension for AnyFormatProperties {
+    fn as_extension(&self) -> String {
+        match self {
+            Self::Default(p) => p.as_extension(),
+            Self::Ragged(p) => p.as_extension(),
+            Self::Image(p) => p.as_extension(),
+        }
+    }
+}
+
+impl FormatProperties for AnyFormatProperties {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Default(p) => p.name(),
+            Self::Ragged(p) => p.name(),
+            Self::Image(p) => p.name(),
+        }
+    }
+}
+
+impl ParquetFormatProperties for AnyFormatProperties {
+    fn writer_properties(&self) -> WriterProperties {
+        match self {
+            Self::Default(p) => p.writer_properties(),
+            Self::Ragged(p) => p.writer_properties(),
+            Self::Image(p) => p.writer_properties(),
+        }
+    }
+
+    fn listing_options(&self) -> ListingOptions {
+        match self {
+            Self::Default(p) => p.listing_options(),
+            Self::Ragged(p) => p.listing_options(),
+            Self::Image(p) => p.listing_options(),
+        }
+    }
+
+    fn buffer_capacity(&self) -> usize {
+        match self {
+            Self::Default(p) => p.buffer_capacity(),
+            Self::Ragged(p) => p.buffer_capacity(),
+            Self::Image(p) => p.buffer_capacity(),
+        }
+    }
+}
+
 /// Returns the base properties for this format variant.
 ///
 /// Use this method when you only need format-agnostic behavior like
@@ -225,27 +273,27 @@ impl ParquetFormatProperties for ImageFormatProperties {
 /// # Example
 ///
 /// ```
-/// use mosaicod_core::types::Format;
-/// use mosaicod_rw::ToProperties;
+/// use mosaicod_core::{traits::AsExtension, types::Format};
+/// use mosaicod_rw::{FormatProperties, ToProperties};
 ///
 /// let props = Format::Default.to_properties();
 /// let file_ext = props.as_extension();
 /// let name = props.name();
 /// ```
 pub trait ToProperties {
-    fn to_properties(&self) -> Box<dyn FormatProperties>;
+    fn to_properties(&self) -> AnyFormatProperties;
 }
 
-fn as_format_property(format: types::Format) -> Box<dyn FormatProperties> {
+fn as_format_property(format: types::Format) -> AnyFormatProperties {
     match format {
-        types::Format::Default => Box::new(DefaultFormatProperties),
-        types::Format::Ragged => Box::new(RaggedFormatProperties),
-        types::Format::Image => Box::new(ImageFormatProperties),
+        types::Format::Default => AnyFormatProperties::Default(DefaultFormatProperties),
+        types::Format::Ragged => AnyFormatProperties::Ragged(RaggedFormatProperties),
+        types::Format::Image => AnyFormatProperties::Image(ImageFormatProperties),
     }
 }
 
 impl ToProperties for types::Format {
-    fn to_properties(&self) -> Box<dyn FormatProperties> {
+    fn to_properties(&self) -> AnyFormatProperties {
         as_format_property(*self)
     }
 }
@@ -260,7 +308,7 @@ impl ToProperties for types::Format {
 ///
 /// ```
 /// use mosaicod_core::types::Format;
-/// use mosaicod_rw::ToParquetProperties;
+/// use mosaicod_rw::{ParquetFormatProperties, ToParquetProperties};
 ///
 /// // Returns option since not every format is based on parquet
 /// if let Some(props) = Format::Default.to_parquet_properties(){
@@ -269,20 +317,16 @@ impl ToProperties for types::Format {
 /// }
 /// ```
 pub trait ToParquetProperties {
-    fn to_parquet_properties(&self) -> Option<Box<dyn ParquetFormatProperties>>;
+    fn to_parquet_properties(&self) -> Option<AnyFormatProperties>;
 }
 
-fn as_parquet_properties(format: types::Format) -> Option<Box<dyn ParquetFormatProperties>> {
-    match format {
-        types::Format::Default => Some(Box::new(DefaultFormatProperties)),
-        types::Format::Ragged => Some(Box::new(RaggedFormatProperties)),
-        types::Format::Image => Some(Box::new(ImageFormatProperties)),
-        // Future non-Parquet formats would return None here
-    }
+fn as_parquet_properties(format: types::Format) -> Option<AnyFormatProperties> {
+    // Every format is Parquet-based today: a non-Parquet format would return `None` here.
+    Some(as_format_property(format))
 }
 
 impl ToParquetProperties for types::Format {
-    fn to_parquet_properties(&self) -> Option<Box<dyn ParquetFormatProperties>> {
+    fn to_parquet_properties(&self) -> Option<AnyFormatProperties> {
         as_parquet_properties(*self)
     }
 }

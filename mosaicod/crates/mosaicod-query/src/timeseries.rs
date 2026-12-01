@@ -19,7 +19,7 @@ use datafusion::prelude::*;
 use datafusion::scalar::ScalarValue;
 use mosaicod_config::default;
 use mosaicod_core::{constants, types};
-use mosaicod_rw::ToParquetProperties;
+use mosaicod_rw::{ParquetFormatProperties, ToParquetProperties};
 use mosaicod_store as store;
 use tracing::trace;
 

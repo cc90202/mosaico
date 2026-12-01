@@ -179,7 +179,7 @@ pub(super) mod internal {
         // Here we use a single file and not the directory path since will improve performance.
         // Timeseries engine backend (datafusion) needs to scan only a single file avoiding to
         // read metadata about all files in the directory.
-        let path = path_in_store.path_data(0, format.to_properties().as_ref());
+        let path = path_in_store.path_data(0, &format.to_properties());
 
         // If there is an error retrieving the schema return an empty
         let Ok(schema) = ts_engine.schema(path, format).await else {
@@ -359,7 +359,7 @@ pub async fn writer(
     locator: types::TopicLocator,
     topic_uuid: &types::Uuid,
     schema: SchemaRef,
-) -> Result<HandleWriter> {
+) -> Result<HandleWriter<impl rw::ChunkPathProvider + use<>>> {
     let mut cx = context.db.connection();
 
     let topic_record = db::topic_find_by_locator(&mut cx, &locator)
@@ -455,7 +455,7 @@ pub async fn writer(
         move |chunk_number| {
             data_folder.join(types::TopicPathInStore::data_file(
                 chunk_number,
-                format.to_properties().as_ref(),
+                &format.to_properties(),
             ))
         },
     );
@@ -578,8 +578,7 @@ pub async fn streaming_read_prepare(
 ///
 /// While this struct exists, the underlying topic is mutably borrowed, preventing
 /// any other operations (such as locking or concurrent reads) until [`HandleWriter::finalize`] is called.
-#[derive(Debug)]
-pub struct HandleWriter {
+pub struct HandleWriter<F> {
     topic_id: i32,
 
     topic_locator: types::TopicLocator,
@@ -587,7 +586,7 @@ pub struct HandleWriter {
     ontology_tag: String,
 
     /// The underlying writer handling the actual data operations.
-    writer: rw::ChunkWriter<Arc<store::Store>>,
+    writer: rw::ChunkWriter<Arc<store::Store>, F>,
 
     /// Timestamp range covered by the chunks written so far, `None` if no chunk has been written.
     ///
@@ -599,7 +598,21 @@ pub struct HandleWriter {
     context: Context,
 }
 
-impl HandleWriter {
+/// Written by hand so that the path provider `F` does not need to implement `Debug`.
+impl<F> std::fmt::Debug for HandleWriter<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HandleWriter")
+            .field("topic_id", &self.topic_id)
+            .field("topic_locator", &self.topic_locator)
+            .field("ontology_tag", &self.ontology_tag)
+            .field("writer", &self.writer)
+            .field("timestamp_range", &self.timestamp_range)
+            .field("context", &self.context)
+            .finish()
+    }
+}
+
+impl<F: rw::ChunkPathProvider> HandleWriter<F> {
     pub fn ontology_tag(&self) -> &str {
         &self.ontology_tag
     }
@@ -1004,7 +1017,11 @@ mod tests {
     /// Creates sequence, session and topic, and returns a writer for the topic.
     async fn create_topic_writer(
         context: &Context,
-    ) -> (types::TopicLocator, types::Uuid, HandleWriter) {
+    ) -> (
+        types::TopicLocator,
+        types::Uuid,
+        HandleWriter<impl rw::ChunkPathProvider + use<>>,
+    ) {
         let seq_locator = "test_sequence".parse::<types::SequenceLocator>().unwrap();
         sequence::try_create(context, &seq_locator, None)
             .await
@@ -1039,7 +1056,7 @@ mod tests {
     /// Returns the path of the chunk file in the store.
     async fn write_chunk(
         context: &Context,
-        writer: &mut HandleWriter,
+        writer: &mut HandleWriter<impl rw::ChunkPathProvider>,
         topic_uuid: &types::Uuid,
         timestamps: &[i64],
     ) -> path::PathBuf {
@@ -1066,7 +1083,7 @@ mod tests {
     async fn finalize_and_get_range(
         context: &Context,
         locator: &types::TopicLocator,
-        writer: HandleWriter,
+        writer: HandleWriter<impl rw::ChunkPathProvider>,
     ) -> types::TimestampRange {
         writer.finalize().await.unwrap();
 

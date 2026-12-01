@@ -13,13 +13,20 @@ pub struct SerializedChunk {
     pub metadata: ChunkMetadata,
 }
 
+/// Returns the path where the `n`-th chunk of a [`ChunkWriter`] is written.
+///
+/// Implemented by every matching closure.
+pub trait ChunkPathProvider: Fn(usize) -> std::path::PathBuf + Send + Sync {}
+
+impl<F: Fn(usize) -> std::path::PathBuf + Send + Sync> ChunkPathProvider for F {}
+
 /// Writes [`RecordBatch`] into multiple chunks to a location. A location is a path-like structure.
 /// Internally the [`ChunkWriter`] can subdivide the batches in multiple files.
 ///
 /// When `max_chunk_size` is set and the internal buffer exceeds this size
 /// after writing a batch, the current chunk is automatically finalized and
 /// written to storage. A new chunk is started for subsequent writes.
-pub struct ChunkWriter<W> {
+pub struct ChunkWriter<W, F> {
     format: types::Format,
 
     /// Schema is here, even if can be deducted from a record batch to impose that a chunked writer
@@ -33,11 +40,11 @@ pub struct ChunkWriter<W> {
     chunk_count: usize,
 
     /// Callback used to format file path when new data needs to be serialized.
-    path_provider: Box<dyn Fn(usize) -> std::path::PathBuf + Send>,
+    path_provider: F,
 }
 
 /// The path provider is a closure without `Debug`: it is left out.
-impl<W: std::fmt::Debug> std::fmt::Debug for ChunkWriter<W> {
+impl<W: std::fmt::Debug, F> std::fmt::Debug for ChunkWriter<W, F> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ChunkWriter")
             .field("format", &self.format)
@@ -48,18 +55,15 @@ impl<W: std::fmt::Debug> std::fmt::Debug for ChunkWriter<W> {
     }
 }
 
-impl<W> ChunkWriter<W> {
+impl<W, F: ChunkPathProvider> ChunkWriter<W, F> {
     /// Creates a new [`ChunkWriter`].
-    pub fn new<F>(target: W, format: types::Format, schema: SchemaRef, path_provider: F) -> Self
-    where
-        F: Fn(usize) -> std::path::PathBuf + Send + 'static,
-    {
+    pub fn new(target: W, format: types::Format, schema: SchemaRef, path_provider: F) -> Self {
         Self {
             write_target: target,
             format,
             schema,
             chunk_count: 0,
-            path_provider: Box::new(path_provider),
+            path_provider,
         }
     }
 
@@ -107,11 +111,7 @@ impl<W> ChunkWriter<W> {
     }
 
     /// Finalize the writing process of a single chunk.
-    #[expect(
-        clippy::needless_pass_by_ref_mut,
-        reason = "`&mut` keeps the future `Send`: the path provider is not `Sync`"
-    )]
-    async fn store<A>(&mut self, buffer: Vec<u8>) -> Result<std::path::PathBuf, Error>
+    async fn store<A>(&self, buffer: Vec<u8>) -> Result<std::path::PathBuf, Error>
     where
         A: traits::AsyncWriteToPath,
         W: AsRef<A>,
