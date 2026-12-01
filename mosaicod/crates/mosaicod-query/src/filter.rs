@@ -261,8 +261,8 @@ impl std::fmt::Display for IndexSpecifier {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ListAccess {
     /// Index into `OntologyFieldPath::segments` of the list field.
-    pub segment_index: usize,
-    pub specifier: IndexSpecifier,
+    pub(crate) segment_index: usize,
+    specifier: IndexSpecifier,
 }
 
 /// The structured representation of an ontology field path after parsing.
@@ -286,17 +286,17 @@ pub struct OntologyFieldPath {
     /// All field name segments in order, without specifiers.
     segments: Vec<String>,
     /// Which segment (if any) is the list field and its specifier.
-    pub list_access: Option<ListAccess>,
+    pub(crate) list_access: Option<ListAccess>,
 }
 
 impl OntologyFieldPath {
     /// Returns an iterator over all dot-path segment names in order.
-    pub fn field_segments(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn field_segments(&self) -> impl Iterator<Item = &str> {
         self.segments.iter().map(|s| s.as_str())
     }
 
     /// Returns the specifier of the list field, if any.
-    pub fn specifier(&self) -> Option<&IndexSpecifier> {
+    pub(crate) fn specifier(&self) -> Option<&IndexSpecifier> {
         self.list_access.as_ref().map(|la| &la.specifier)
     }
 }
@@ -400,7 +400,7 @@ impl OntologyField {
         &self.tag
     }
 
-    pub fn field_path(&self) -> &OntologyFieldPath {
+    pub(crate) fn field_path(&self) -> &OntologyFieldPath {
         &self.field_path
     }
 
@@ -463,7 +463,7 @@ pub struct OntologyPredicateGroup<T> {
 }
 
 impl<T> OntologyPredicateGroup<T> {
-    pub fn new(group: Vec<OntologyPredicate<T>>) -> Self {
+    pub(crate) fn new(group: Vec<OntologyPredicate<T>>) -> Self {
         Self { group }
     }
 

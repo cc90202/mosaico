@@ -7,7 +7,7 @@ pub enum FormatError {
 }
 
 impl FormatError {
-    pub fn unknown_format(format_name: &str) -> Self {
+    fn unknown_format(format_name: &str) -> Self {
         Self::UnknownFormat(format_name.to_owned())
     }
 }

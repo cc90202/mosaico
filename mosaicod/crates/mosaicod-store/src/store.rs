@@ -132,10 +132,10 @@ pub struct Builder {
     /// The base URL of the storage service.
     ///
     /// To configure the store to use local filesystem use `file:///`.
-    pub endpoint: url::Url,
+    endpoint: url::Url,
 
     /// The name of the specific bucket to access.
-    pub bucket: String,
+    bucket: String,
 
     /// The region where the bucket is located (e.g. `eu-south-1`).
     ///
@@ -143,19 +143,19 @@ pub struct Builder {
     /// For example, an S3 store uses it to sign requests, so on AWS it must
     /// match the region of the bucket. It is ignored for `file://`
     /// endpoints. When `None`, the client default (`us-east-1`) is used.
-    pub region: Option<String>,
+    region: Option<String>,
 
     /// The access key for the storage bucket.
     ///
     /// If not provided, `object_store` will attempt to resolve credentials
     /// from the EC2 instance role (IAM).
-    pub access_key: Option<String>,
+    access_key: Option<String>,
 
     /// The secret key of the storage bucket.
     ///
     /// If not provided, `object_store` will attempt to resolve credentials
     /// from the EC2 instance role (IAM).
-    pub secret_key: Option<String>,
+    secret_key: Option<String>,
 }
 
 impl Builder {
@@ -285,7 +285,7 @@ pub type StoreRef = Arc<Store>;
 
 impl Store {
     /// Create a new store configured to work with the local filesystem.
-    pub fn try_from_filesystem(path: impl AsRef<std::path::Path>) -> Result<Self, Error> {
+    fn try_from_filesystem(path: impl AsRef<std::path::Path>) -> Result<Self, Error> {
         // Create the directory structure if not existing
         std::fs::create_dir_all(&path).map_err(|e| {
             Error::DirCreationFailed(path.as_ref().to_string_lossy().to_string(), e)
@@ -310,7 +310,7 @@ impl Store {
     }
 
     /// Create a new store configured to work with an s3-compatible system.
-    pub fn try_from_s3_store(
+    fn try_from_s3_store(
         endpoint: url::Url,
         bucket: String,
         region: Option<String>,
@@ -541,7 +541,7 @@ pub mod testing {
         ///
         /// The path **must not** exist, as it will be created by this function
         /// and recursively deleted when the returned [`Store`] is dropped.
-        pub fn new(path: impl AsRef<std::path::Path>) -> Result<Self, Box<dyn std::error::Error>> {
+        fn new(path: impl AsRef<std::path::Path>) -> Result<Self, Box<dyn std::error::Error>> {
             if path.as_ref().exists() {
                 Err(format!(
                     "directory {:?} already exist, can't be used as temporary store since at the end will be deleted",

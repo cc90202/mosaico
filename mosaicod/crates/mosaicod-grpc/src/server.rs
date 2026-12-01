@@ -36,10 +36,10 @@ pub struct TlsConfig {
 
 #[derive(Clone)]
 pub struct Options {
-    pub host: IpAddr,
+    host: IpAddr,
 
     /// Default port.
-    pub port: u16,
+    port: u16,
 
     /// If this option is `Some` the server will try to enable TLS.
     tls: Option<TlsConfig>,

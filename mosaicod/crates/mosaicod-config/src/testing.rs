@@ -14,7 +14,7 @@ pub fn load() {
 /// # Panics
 ///
 /// If `builder` fails to build.
-pub fn set_config(builder: ConfigBuilder) {
+fn set_config(builder: ConfigBuilder) {
     if CONFIG.get().is_none() {
         let _ = crate::set_config(builder.build(None).expect("invalid testing configuration"));
     }

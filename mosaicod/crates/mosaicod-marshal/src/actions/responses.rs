@@ -16,7 +16,7 @@ pub use mosaicod_proto::v1::responses::ResourceUuid;
 // ########
 pub use mosaicod_proto::v1::responses::SessionCreate;
 
-pub fn notification_item<L: Locator>(value: types::Notification<L>) -> ResponseNotificationItem {
+fn notification_item<L: Locator>(value: types::Notification<L>) -> ResponseNotificationItem {
     ResponseNotificationItem {
         name: value.target.to_string(),
         notification_type: value.notification_type.to_string(),
@@ -27,7 +27,7 @@ pub fn notification_item<L: Locator>(value: types::Notification<L>) -> ResponseN
 
 pub use mosaicod_proto::v1::responses::NotificationList;
 
-pub fn notification_list<L: Locator>(value: Vec<types::Notification<L>>) -> NotificationList {
+pub(crate) fn notification_list<L: Locator>(value: Vec<types::Notification<L>>) -> NotificationList {
     NotificationList {
         notifications: value.into_iter().map(notification_item).collect(),
     }
@@ -41,7 +41,7 @@ pub use mosaicod_proto::v1::responses::Query;
 /// Holds topic data: locator and optional timestamp.
 pub use mosaicod_proto::v1::responses::QueryItemTopic as ResponseQueryItemTopic;
 
-pub fn query_item_topic(value: (types::TopicLocator, String)) -> ResponseQueryItemTopic {
+fn query_item_topic(value: (types::TopicLocator, String)) -> ResponseQueryItemTopic {
     ResponseQueryItemTopic {
         locator: value.0.to_string(),
         ontology_tag: value.1,
@@ -50,14 +50,14 @@ pub fn query_item_topic(value: (types::TopicLocator, String)) -> ResponseQueryIt
 
 pub use mosaicod_proto::v1::responses::QueryItem as ResponseQueryItem;
 
-pub fn query_item(value: types::SequenceTopicGroup) -> ResponseQueryItem {
+fn query_item(value: types::SequenceTopicGroup) -> ResponseQueryItem {
     ResponseQueryItem {
         sequence: value.sequence.to_string(),
         topics: value.topics.into_iter().map(query_item_topic).collect(),
     }
 }
 
-pub fn query_response(value: types::SequenceTopicGroupSet) -> Query {
+pub(crate) fn query_response(value: types::SequenceTopicGroupSet) -> Query {
     let vec: Vec<types::SequenceTopicGroup> = value.into();
     Query {
         items: vec.into_iter().map(query_item).collect(),
@@ -79,7 +79,7 @@ pub use mosaicod_proto::v1::responses::ServerInfo;
 /// one cluster per line, identified by a progressive `id` and bounded by ts.
 pub use mosaicod_proto::v1::responses::TopicFilterClusterize;
 
-pub fn server_info(version: &str, config: ServerConfig) -> Result<ServerInfo, semver::Error> {
+pub(crate) fn server_info(version: &str, config: ServerConfig) -> Result<ServerInfo, semver::Error> {
     let parsed = semver::Version::parse(version)?;
 
     Ok(ServerInfo {

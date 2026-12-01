@@ -36,7 +36,7 @@ pub struct GlobalArgs {
 
 /// What the global flags resolved to, for the command being run.
 pub struct Context {
-    pub is_json_output: bool,
+    pub(crate) is_json_output: bool,
 }
 
 /// A command of a mosaicod binary, run by [`start`] once the process is set up.

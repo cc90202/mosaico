@@ -41,7 +41,7 @@ where
     V: ParamVisibility,
 {
     /// Precedence: `<NAME>` env var, then `file_value` (config file), then `default`.
-    pub fn optional(
+    pub(crate) fn optional(
         env_name: &str,
         env: &Env,
         file_value: Option<T>,
@@ -64,7 +64,7 @@ where
     }
 
     /// Precedence: `<NAME>` env var, then `file_value` (config file); errors if neither is set.
-    pub fn required(
+    pub(crate) fn required(
         env_name: &str,
         env: &Env,
         file_value: Option<T>,
@@ -92,7 +92,7 @@ where
     /// `file_path` (a config-file-provided path to such a file).
     /// At most one of `<NAME>` or `<NAME>_FILE` may be set; setting both is an error.
     /// Precedence: `<NAME>`/`<NAME>_FILE` env, then `file_path` (config file), then `default`.
-    pub fn optional_or_file(
+    pub(crate) fn optional_or_file(
         env_name: &str,
         env: &Env,
         file_path: Option<String>,

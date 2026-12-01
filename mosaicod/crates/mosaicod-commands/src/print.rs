@@ -16,13 +16,13 @@ fn format_addr(is_loopback: bool, msg: String) {
 }
 
 /// Enable or disable colors based on the log format.
-pub fn set_colors(format: types::LogFormat) {
+pub(crate) fn set_colors(format: types::LogFormat) {
     if matches!(format, types::LogFormat::Plain) {
         colored::control::set_override(false);
     }
 }
 
-pub fn startup_info(
+pub(crate) fn startup_info(
     host: &IpAddr,
     port: u16,
     store: &str,
@@ -71,7 +71,7 @@ pub fn startup_info(
     println!();
 }
 
-pub fn error(err: impl AsRef<dyn PublicError + Send + Sync>) {
+pub(crate) fn error(err: impl AsRef<dyn PublicError + Send + Sync>) {
     eprintln!("{} {msg}.", "error:".red(), msg = err.as_ref().error());
     error!("{:?}", err.as_ref());
     if let Some(link) = err.as_ref().documentation_link() {
@@ -83,7 +83,7 @@ pub fn error(err: impl AsRef<dyn PublicError + Send + Sync>) {
 }
 
 /// Returns the name to display on the console for the current in use store.
-pub fn store_display_name(store: &store::StoreRef) -> String {
+pub(crate) fn store_display_name(store: &store::StoreRef) -> String {
     match store.target() {
         store::Target::Filesystem(path) => {
             format!(
@@ -141,7 +141,7 @@ fn format_elapsed_since(delta: chrono::TimeDelta) -> String {
 /// `verbose` is set. The LAST HEARTBEAT column is always shown, as an exact timestamp when
 /// `verbose` is set, or otherwise as an elapsed time (e.g. "3m 20s ago"), except for dead
 /// instances, which show "-".
-pub fn print_instance_list(
+pub(crate) fn print_instance_list(
     instances: &[db::InstanceRegistryRecord],
     show_dead: bool,
     verbose: bool,
@@ -260,7 +260,7 @@ pub fn print_instance_list(
 /// Prints a one-line summary of the cleanup routine's current status (idle, running,
 /// interrupted, or never run), and, when known, which instance last ran (or is currently
 /// running) it (see `mosaicod ps`).
-pub fn print_cleanup_status(
+pub(crate) fn print_cleanup_status(
     latest: Option<&db::CleanupLogRecord>,
     instances: &[db::InstanceRegistryRecord],
 ) {

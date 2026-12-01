@@ -162,7 +162,8 @@ impl TextualStats {
 
     /// Evaluates a new text value and updates the column statistics.
     /// If the provided value is [`None`], it is condered a null value.
-    pub fn eval(&mut self, val: &Option<&str>) {
+    #[cfg(test)]
+    fn eval(&mut self, val: &Option<&str>) {
         if let Some(val) = val {
             let val = *val;
             match &self.min {

@@ -11,7 +11,7 @@ pub fn alphabetic(length: usize) -> String {
 }
 
 /// Generates a random string containing alphanumeric chars, of a given `length`.
-pub fn alphanumeric(length: usize) -> String {
+pub(crate) fn alphanumeric(length: usize) -> String {
     assert!(length > 0);
 
     let mut rng = rand::rng();

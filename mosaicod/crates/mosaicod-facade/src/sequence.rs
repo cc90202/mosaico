@@ -20,7 +20,7 @@ pub struct SequenceInfo {
     pub topics: Vec<topic::TopicInfo>,
 }
 
-pub(super) mod internal {
+mod internal {
     use super::*;
 
     pub async fn metadata_write_to_store(

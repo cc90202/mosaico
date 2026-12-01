@@ -24,16 +24,16 @@ static PORT_LOCK: Mutex<()> = Mutex::new(());
 /// The local loopback address for testing.
 pub const HOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
-pub const TLS_CERT_FILE: &str = "./data/cert.pem";
-pub const TLS_CA_FILE: &str = "./data/ca.pem";
-pub const TLS_PRIVATE_KEY_FILE: &str = "./data/key.pem";
+const TLS_CERT_FILE: &str = "./data/cert.pem";
+const TLS_CA_FILE: &str = "./data/ca.pem";
+const TLS_PRIVATE_KEY_FILE: &str = "./data/key.pem";
 
 /// Formats host and port into a valid endpoint string.
 ///
 /// FIXME:
 /// We need to use `http` and `https` instead of `grpc` and `grpc+tls` since tonic has an
 /// issue regarding this: <https://github.com/hyperium/tonic/issues/1496>.
-pub fn format_endpoint(host: &str, port: u16, tls: bool) -> String {
+fn format_endpoint(host: &str, port: u16, tls: bool) -> String {
     if tls {
         return format!("https://{host}:{port}");
     }
@@ -170,7 +170,7 @@ pub struct Server {
     port: u16,
     pub db: db::testing::Database,
     pub store: store::testing::Store,
-    pub ts_gw: query::TimeseriesEngineRef,
+    ts_gw: query::TimeseriesEngineRef,
 }
 
 impl Server {

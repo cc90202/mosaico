@@ -17,6 +17,6 @@ pub const MAX_BUFFERED_FUTURES: usize = 8;
 /// Module containing several file extensions.
 pub mod ext {
     /// Json file extension.
-    pub const JSON: &str = "json";
+    pub(crate) const JSON: &str = "json";
     pub const PARQUET: &str = "parquet";
 }

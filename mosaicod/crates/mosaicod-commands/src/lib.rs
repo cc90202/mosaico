@@ -1,6 +1,6 @@
 pub mod command;
-pub mod common;
-pub mod print;
+pub(crate) mod common;
+pub(crate) mod print;
 
 mod start;
 pub use start::{CommandLine, Context, Execute, GlobalArgs, start};

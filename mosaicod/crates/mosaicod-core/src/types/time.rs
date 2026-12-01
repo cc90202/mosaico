@@ -116,14 +116,16 @@ impl TimestampRange {
         Self { start, end }
     }
 
-    pub fn starting_at(start: Timestamp) -> Self {
+    #[cfg(test)]
+    fn starting_at(start: Timestamp) -> Self {
         Self {
             start,
             end: Timestamp::unbounded_pos(),
         }
     }
 
-    pub fn ending_at(end: Timestamp) -> Self {
+    #[cfg(test)]
+    fn ending_at(end: Timestamp) -> Self {
         Self {
             start: Timestamp::unbounded_neg(),
             end,

@@ -124,7 +124,7 @@ fn cast_fingerprint(fingerprint: &str) -> Result<TokenFingerprint, ApiKeyError> 
 
 impl Token {
     /// Header included in the token.
-    pub const HEADER: &str = "msco";
+    const HEADER: &str = "msco";
 
     /// Number of characters used to generate the token payload.
     const PAYLOAD_LENGTH: usize = 32;

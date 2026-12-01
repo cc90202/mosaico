@@ -4,7 +4,7 @@ use tracing::{trace, warn};
 use crate::{Error, core::AsExec, sql::schema};
 
 /// Find a sequence given its id.
-pub async fn sequence_find_by_id(
+pub(crate) async fn sequence_find_by_id(
     exe: &mut impl AsExec,
     id: i32,
 ) -> Result<schema::SequenceRecord, Error> {

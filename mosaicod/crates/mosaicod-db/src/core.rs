@@ -95,7 +95,7 @@ pub struct Config {
 
 #[derive(Clone)]
 pub struct Database {
-    pub(super) pool: Pool<DatabaseType>,
+    pool: Pool<DatabaseType>,
 }
 
 impl Database {

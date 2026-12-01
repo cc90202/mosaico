@@ -38,9 +38,9 @@ impl TryInto<Vec<u8>> for JsonSequenceMetadata {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct JsonTopicOntologyMetadata {
-    pub serialization_format: Format,
-    pub ontology_tag: String,
-    pub user_metadata: JsonMetadataBlob,
+    serialization_format: Format,
+    ontology_tag: String,
+    user_metadata: JsonMetadataBlob,
 }
 
 impl From<types::TopicOntologyMetadata<JsonMetadataBlob>> for JsonTopicOntologyMetadata {
@@ -58,7 +58,7 @@ impl From<types::TopicOntologyMetadata<JsonMetadataBlob>> for JsonTopicOntologyM
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct JsonTopicMetadata {
     pub properties: JsonTopicProperties,
-    pub ontology_metadata: JsonTopicOntologyMetadata,
+    ontology_metadata: JsonTopicOntologyMetadata,
 }
 
 impl From<types::TopicMetadata<JsonMetadataBlob>> for JsonTopicMetadata {
@@ -86,12 +86,12 @@ impl TryInto<Vec<u8>> for JsonTopicMetadata {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct JsonTopicProperties {
-    pub created_at: i64,
+    created_at: i64,
     pub completed_at: Option<i64>,
-    pub session_locator: String,
+    session_locator: String,
     // Accept the pre-rename key so existing metadata files still load.
     #[serde(alias = "resource_locator")]
-    pub locator: String,
+    locator: String,
 }
 
 impl From<types::TopicMetadataProperties> for JsonTopicProperties {

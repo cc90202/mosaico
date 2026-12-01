@@ -29,7 +29,7 @@ pub struct ChunkWriter<W> {
     write_target: W,
 
     /// Number of chunks serialized.
-    pub chunk_count: usize,
+    chunk_count: usize,
 
     /// Callback used to format file path when new data needs to be serialized.
     path_provider: Box<dyn Fn(usize) -> std::path::PathBuf + Send>,

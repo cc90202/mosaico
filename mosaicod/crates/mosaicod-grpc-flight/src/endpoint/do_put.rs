@@ -15,9 +15,9 @@ use mosaicod_rw as rw;
 use tracing::{debug, info};
 
 pub struct DoPutContext {
-    pub inner: facade::Context,
-    pub concurrent_writes_semaphore: Arc<tokio::sync::Semaphore>,
-    pub dispatcher: hook::Dispatcher,
+    pub(crate) inner: facade::Context,
+    pub(crate) concurrent_writes_semaphore: Arc<tokio::sync::Semaphore>,
+    pub(crate) dispatcher: hook::Dispatcher,
 }
 
 impl std::ops::Deref for DoPutContext {

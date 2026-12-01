@@ -54,32 +54,32 @@ impl Error {
         }
     }
 
-    pub fn pattern_too_long(field_name: String) -> Self {
+    fn pattern_too_long(field_name: String) -> Self {
         Self::OpError {
             field: field_name,
             err: super::OpError::PatternTooLong,
         }
     }
 
-    pub fn malformed_pattern(field_name: String, msg: String) -> Self {
+    fn malformed_pattern(field_name: String, msg: String) -> Self {
         Self::OpError {
             field: field_name,
             err: super::OpError::MalformedPattern(msg),
         }
     }
 
-    pub fn bad_field(field_name: String) -> Self {
+    pub(crate) fn bad_field(field_name: String) -> Self {
         Self::BadField {
             field: field_name,
             msg: String::new(),
         }
     }
 
-    pub fn bad_field_with_message(field: String, msg: String) -> Self {
+    pub(crate) fn bad_field_with_message(field: String, msg: String) -> Self {
         Self::BadField { field, msg }
     }
 
-    pub fn list_too_large(field_name: String, max: usize) -> Self {
+    pub(crate) fn list_too_large(field_name: String, max: usize) -> Self {
         Self::OpError {
             field: field_name,
             err: super::OpError::ListTooLarge { max },

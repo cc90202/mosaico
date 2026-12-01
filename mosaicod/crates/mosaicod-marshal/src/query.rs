@@ -233,7 +233,7 @@ pub fn query_filter_from_proto(f: proto_query::Filter) -> Result<query::Filter, 
     })
 }
 
-pub fn ontology_filter_from_proto(
+pub(crate) fn ontology_filter_from_proto(
     o: proto_query::OntologyFilter,
 ) -> Result<query::OntologyFilter, super::Error> {
     let ontology = o

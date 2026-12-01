@@ -151,7 +151,7 @@ pub fn empty_schema_ref() -> Arc<Schema> {
 
 /// Checks if the given Arrow [`DataType`] is considered numeric.
 #[must_use]
-pub fn is_numeric(data_type: &DataType) -> bool {
+fn is_numeric(data_type: &DataType) -> bool {
     matches!(
         data_type,
         DataType::Float16
@@ -171,7 +171,7 @@ pub fn is_numeric(data_type: &DataType) -> bool {
 
 /// Checks if the given Arrow [`DataType`] is considered text.
 #[must_use]
-pub fn is_textual(data_type: &DataType) -> bool {
+fn is_textual(data_type: &DataType) -> bool {
     matches!(
         data_type,
         DataType::Utf8
@@ -186,7 +186,7 @@ pub fn is_textual(data_type: &DataType) -> bool {
 }
 
 /// Converts an arrow [`Array`](arrow::array::Array) to a text type array (Utf8).
-pub fn cast_array_to_textual(array: &ArrayRef) -> Result<ArrayRef, Error> {
+fn cast_array_to_textual(array: &ArrayRef) -> Result<ArrayRef, Error> {
     if is_textual(array.data_type()) {
         Ok(arrow_cast::cast(
             array.as_ref(),
@@ -200,7 +200,7 @@ pub fn cast_array_to_textual(array: &ArrayRef) -> Result<ArrayRef, Error> {
 }
 
 /// Converts an arrow [`Array`](arrow::array::Array) to a numeric type array (f64).
-pub fn cast_array_to_numeric(array: &ArrayRef) -> Result<ArrayRef, Error> {
+fn cast_array_to_numeric(array: &ArrayRef) -> Result<ArrayRef, Error> {
     if is_numeric(array.data_type()) {
         Ok(arrow_cast::cast(
             array.as_ref(),
@@ -218,7 +218,7 @@ pub fn cast_array_to_numeric(array: &ArrayRef) -> Result<ArrayRef, Error> {
 /// For example, given a flattened field name like "user.address.street",
 /// this function will traverse the nested structure in the [`RecordBatch`] to
 /// retrieve the corresponding [`ArrayRef`].
-pub fn array_from_flat_field_name(
+fn array_from_flat_field_name(
     flattened_field_name: &str,
     batch: &RecordBatch,
 ) -> Result<ArrayRef, Error> {
@@ -377,7 +377,7 @@ impl SquashedIterator for SchemaRef {
     }
 }
 
-pub fn stats_from_arrow_field(field: &Field) -> types::Stats {
+fn stats_from_arrow_field(field: &Field) -> types::Stats {
     use types::{NumericStats, Stats, TextualStats};
 
     match field.data_type() {
@@ -432,7 +432,7 @@ fn list_leaf_values(array: &ArrayRef) -> ArrayRef {
 }
 
 /// Inspects an array and updates the provided statistics using SIMD-optimized Arrow compute kernels.
-pub fn stats_inspect_array(
+fn stats_inspect_array(
     stats: &mut types::Stats,
     array: &ArrayRef,
     first_idx: Option<usize>,

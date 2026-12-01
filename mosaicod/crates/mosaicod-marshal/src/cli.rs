@@ -3,9 +3,9 @@ use serde::Serialize;
 
 #[derive(Serialize, Debug)]
 pub struct ApiKey {
-    pub expired: bool,
-    pub description: String,
-    pub permission: String,
+    expired: bool,
+    description: String,
+    permission: String,
 }
 
 impl From<types::ApiKey> for ApiKey {

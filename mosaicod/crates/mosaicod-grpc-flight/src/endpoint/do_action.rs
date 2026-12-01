@@ -13,8 +13,8 @@ use super::actions::{misc, query as query_action, sequence, session, topic};
 use crate::flight::{DoActionStream, IntoStream};
 
 pub struct DoActionContext {
-    pub inner: facade::Context,
-    pub dispatcher: hook::Dispatcher,
+    pub(crate) inner: facade::Context,
+    pub(crate) dispatcher: hook::Dispatcher,
 }
 
 impl std::ops::Deref for DoActionContext {

@@ -17,13 +17,13 @@ pub(crate) fn pin_startup_time() {
         .expect("Startup time already set");
 }
 
-pub fn startup_time() -> &'static std::time::Instant {
+pub(crate) fn startup_time() -> &'static std::time::Instant {
     STARTUP_TIME.get().expect(
         "Startup time not initialized, plase call `common::pin_startup_time()` before accessing.",
     )
 }
 
-pub fn init_db(rt: &tokio::runtime::Runtime, config: &db::Config) -> Result<db::Database> {
+pub(crate) fn init_db(rt: &tokio::runtime::Runtime, config: &db::Config) -> Result<db::Database> {
     let database = rt.block_on(async {
         let database = db::Database::try_new(config).await?;
         Ok::<db::Database, mosaicod_core::error::BoxPublicError>(database)
@@ -32,14 +32,14 @@ pub fn init_db(rt: &tokio::runtime::Runtime, config: &db::Config) -> Result<db::
     Ok(database)
 }
 
-pub fn init_runtime() -> Result<tokio::runtime::Runtime> {
+pub(crate) fn init_runtime() -> Result<tokio::runtime::Runtime> {
     Ok(tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .map_err(|_| core::Error::internal(Some("event loop startup failure".to_owned())))?)
 }
 
-pub fn init_store() -> Result<store::StoreRef> {
+pub(crate) fn init_store() -> Result<store::StoreRef> {
     let params = default::params();
 
     let endpoint_url: url::Url = params.store_endpoint.value.parse().map_err(|_| {
@@ -69,7 +69,7 @@ pub fn init_store() -> Result<store::StoreRef> {
     Ok(store)
 }
 
-pub fn check_store_connectivity(
+pub(crate) fn check_store_connectivity(
     rt: &tokio::runtime::Runtime,
     store: &store::StoreRef,
 ) -> Result<()> {

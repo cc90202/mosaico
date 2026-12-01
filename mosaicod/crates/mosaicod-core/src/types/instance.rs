@@ -16,7 +16,7 @@ pub enum InstanceKindError {
 }
 
 impl InstanceKindError {
-    pub fn unknown_kind(kind_name: &str) -> Self {
+    fn unknown_kind(kind_name: &str) -> Self {
         Self::UnknownKind(kind_name.to_owned())
     }
 }

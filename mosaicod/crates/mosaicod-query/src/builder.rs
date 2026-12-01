@@ -3,8 +3,8 @@ use super::{Error, IsSupportedOp, OntologyPredicateGroup, Op, Value};
 const EMPTY_CLAUSE: &str = "()";
 
 pub struct CompiledClause {
-    pub clause: String,
-    pub values: Vec<Value>,
+    clause: String,
+    values: Vec<Value>,
 }
 
 impl CompiledClause {

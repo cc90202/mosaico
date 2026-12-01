@@ -11,7 +11,7 @@ pub(crate) fn format_to_proto(value: types::Format) -> Format {
     }
 }
 
-pub fn format_to_i32(value: types::Format) -> i32 {
+pub(crate) fn format_to_i32(value: types::Format) -> i32 {
     format_to_proto(value) as i32
 }
 

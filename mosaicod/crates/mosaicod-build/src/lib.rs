@@ -1,16 +1,16 @@
 use std::sync::OnceLock;
 
-pub const BUILD_PROFILE: &str = env!("MOSAICOD_BUILD_PROFILE");
-pub const BUILD_OPT_LEVEL: &str = env!("MOSAICOD_BUILD_OPT_LEVEL");
+const BUILD_PROFILE: &str = env!("MOSAICOD_BUILD_PROFILE");
+const BUILD_OPT_LEVEL: &str = env!("MOSAICOD_BUILD_OPT_LEVEL");
 pub const BUILD_DEBUG: &str = env!("MOSAICOD_BUILD_DEBUG");
-pub const BUILD_ARCH: &str = env!("MOSAICOD_BUILD_ARCH");
+const BUILD_ARCH: &str = env!("MOSAICOD_BUILD_ARCH");
 
-pub const SEMVER: &str = env!("CARGO_PKG_VERSION");
-pub const GIT_HASH: &str = env!("MOSAICOD_GIT_HASH");
-pub const BUILD_TIME: &str = env!("MOSAICOD_BUILD_TIME");
+const SEMVER: &str = env!("CARGO_PKG_VERSION");
+const GIT_HASH: &str = env!("MOSAICOD_GIT_HASH");
+const BUILD_TIME: &str = env!("MOSAICOD_BUILD_TIME");
 
 /// `true` when built from the release tag of this version (`v<version>`), `false` otherwise.
-pub const IS_RELEASE: bool = cfg!(mosaicod_release);
+const IS_RELEASE: bool = cfg!(mosaicod_release);
 
 static VERSION: OnceLock<String> = OnceLock::new();
 

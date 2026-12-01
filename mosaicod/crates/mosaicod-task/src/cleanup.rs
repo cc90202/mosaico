@@ -164,7 +164,7 @@ impl Cleanup {
     ///
     /// If `shutdown_notifier` is canceled while folders are being processed, the loop stops
     /// early and the folders processed so far are logged as usual.
-    pub async fn try_cleanup(
+    async fn try_cleanup(
         &mut self,
         shutdown_notifier: &CancellationToken,
     ) -> Result<CleanupStats> {

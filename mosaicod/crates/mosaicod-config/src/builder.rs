@@ -78,7 +78,7 @@ impl Env {
     ///
     /// The name is recorded even when the environment is ignored, so that a clash between
     /// sources doesn't depend on which variables happen to be set.
-    pub fn var(&self, name: &str) -> Option<String> {
+    pub(crate) fn var(&self, name: &str) -> Option<String> {
         self.read.borrow_mut().insert(name.to_owned());
 
         if self.ignore {
@@ -283,7 +283,7 @@ pub fn set_config(config: Config) -> Result<()> {
 /// # Panics
 ///
 /// If the configuration hasn't been set with [`set_config`], or no source builds `T`.
-pub fn get<T: 'static>() -> &'static T {
+pub(crate) fn get<T: 'static>() -> &'static T {
     CONFIG
         .get()
         .expect("configuration not set, call `set_config` first")

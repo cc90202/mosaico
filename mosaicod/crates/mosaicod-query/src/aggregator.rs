@@ -75,7 +75,7 @@ impl Aggregator {
         )
     }
 
-    pub fn is_supported_aggregator<T>(&self, op: &Op<T>) -> bool {
+    fn is_supported_aggregator<T>(&self, op: &Op<T>) -> bool {
         match self {
             Self::Max | Self::Min | Self::First | Self::Last => matches!(
                 op,
@@ -125,7 +125,7 @@ impl Aggregator {
 
     /// Returns true if the aggregator can be computed on fields holding values
     /// of the same type of the `op` operands.
-    pub fn is_supported_value(&self, op: &Op<Value>) -> bool {
+    fn is_supported_value(&self, op: &Op<Value>) -> bool {
         match op.operand() {
             // An aggregate is a single value, it can't be compared with an array.
             // Never hit by `Between`, `Outside` and `In`: the value checked is a range bound

@@ -87,7 +87,7 @@ impl From<serde_json::Value> for JsonMetadataBlob {
 
 /// `user_metadata` fields carry arbitrary user-supplied JSON as raw bytes.
 /// Empty bytes means `None`.
-pub fn user_metadata_to_bytes(value: Option<JsonMetadataBlob>) -> Result<Vec<u8>, Error> {
+pub(crate) fn user_metadata_to_bytes(value: Option<JsonMetadataBlob>) -> Result<Vec<u8>, Error> {
     match value {
         Some(metadata) => metadata.to_bytes(),
         None => Ok(vec![]),
@@ -96,7 +96,7 @@ pub fn user_metadata_to_bytes(value: Option<JsonMetadataBlob>) -> Result<Vec<u8>
 
 /// `user_metadata` fields carry arbitrary user-supplied JSON as raw bytes.
 /// Empty bytes means `None`.
-pub fn user_metadata_from_bytes(bytes: Vec<u8>) -> Result<Option<JsonMetadataBlob>, Error> {
+pub(crate) fn user_metadata_from_bytes(bytes: Vec<u8>) -> Result<Option<JsonMetadataBlob>, Error> {
     if bytes.is_empty() {
         return Ok(None);
     }
