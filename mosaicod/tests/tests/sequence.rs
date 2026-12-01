@@ -164,9 +164,10 @@ async fn test_sequence_flight_info(pool: sqlx::Pool<db::DatabaseType>) {
     .await
     .unwrap();
 
-    if response.into_inner().message().await.unwrap().is_some() {
-        panic!("Received a not-empty response!");
-    }
+    assert!(
+        !response.into_inner().message().await.unwrap().is_some(),
+        "Received a not-empty response!"
+    );
 
     // Check the manifest for a sequence with a still running session and a topic injected.
     let info = actions::get_flight_info(&mut client, sequence_name, None)

@@ -204,7 +204,7 @@ impl ConfigBuilder {
 
             // From the table of all the sections of `config.toml`, takes the ones this source
             // declared (the serde field names of its `Sections`), absent ones skipped.
-            let own: toml::de::DeTable = source
+            let own: toml::de::DeTable<'_> = source
                 .sections()
                 .iter()
                 .filter_map(|section| file.get_mut().remove_entry(*section))

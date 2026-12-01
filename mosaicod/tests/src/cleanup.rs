@@ -72,7 +72,7 @@ impl Handle {
         self.shutdown.shutdown();
 
         if let Err(e) = self.join_handle.await {
-            println!("Cleanup failed: {e}")
+            println!("Cleanup failed: {e}");
         }
     }
 

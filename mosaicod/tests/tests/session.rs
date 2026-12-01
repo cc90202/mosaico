@@ -73,9 +73,10 @@ async fn test_session_finalize(pool: sqlx::Pool<db::DatabaseType>) {
         .unwrap();
 
     let mut response_reader = response.into_inner();
-    if response_reader.message().await.unwrap().is_some() {
-        panic!("Received a not-empty response!");
-    }
+    assert!(
+        !response_reader.message().await.unwrap().is_some(),
+        "Received a not-empty response!"
+    );
 
     actions::session_finalize(&mut client, &session_uuid)
         .await
@@ -135,9 +136,10 @@ async fn test_session_delete(pool: sqlx::Pool<db::DatabaseType>) {
         .await
         .unwrap();
 
-    if response.into_inner().message().await.unwrap().is_some() {
-        panic!("Received a not-empty response!");
-    }
+    assert!(
+        !response.into_inner().message().await.unwrap().is_some(),
+        "Received a not-empty response!"
+    );
 
     // Delete must work on both open and finalized sessions.
     actions::session_finalize(&mut client, &session_uuid)

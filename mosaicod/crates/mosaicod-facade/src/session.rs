@@ -22,7 +22,7 @@ pub(super) mod internal {
         let topics = db::session_find_all_topics(exe, session_record.session_id)
             .await?
             .iter()
-            .map(|tr| tr.locator())
+            .map(mosaicod_db::TopicRecord::locator)
             .collect();
 
         Ok(types::SessionMetadata {
@@ -83,7 +83,7 @@ pub async fn finalize(context: &Context, uuid: &types::Uuid) -> Result<types::Se
 
     // If the session does not contain any topic, return an error and leave the session unlocked.
     if topics.is_empty() {
-        Err(core::Error::empty_session(session_locator.to_string()))?
+        Err(core::Error::empty_session(session_locator.to_string()))?;
     }
 
     // If not all topics are finalized, return the locator of the first one still open.
@@ -100,10 +100,10 @@ pub async fn finalize(context: &Context, uuid: &types::Uuid) -> Result<types::Se
     if let Some(topic_not_finalized) = topic_not_finalized {
         match topic_not_finalized {
             (locator, topic::Status::Empty) => {
-                Err(core::Error::missing_doput(locator.to_string()))?
+                Err(core::Error::missing_doput(locator.to_string()))?;
             }
             (locator, topic::Status::Uploading) => {
-                Err(core::Error::topic_upload_in_progress(locator.to_string()))?
+                Err(core::Error::topic_upload_in_progress(locator.to_string()))?;
             }
             (_, topic::Status::Finalized) => (),
         }
@@ -116,7 +116,10 @@ pub async fn finalize(context: &Context, uuid: &types::Uuid) -> Result<types::Se
 
     Ok(types::SessionMetadata {
         locator: session_locator,
-        topics: topics.iter().map(|t| t.locator()).collect(),
+        topics: topics
+            .iter()
+            .map(mosaicod_db::TopicRecord::locator)
+            .collect(),
         created_at: session_record.creation_timestamp(),
         completed_at: Some(completed_at),
     })

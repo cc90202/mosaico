@@ -15,4 +15,3 @@ pub mod chunk_writer;
 pub use chunk_writer::{ChunkPathProvider, ChunkWriter, SerializedChunk};
 
 pub mod chunk_reader;
-pub use chunk_reader::ChunkReader;

@@ -114,7 +114,7 @@ where
             Box::pin(async move {
                 let auth_ctx_result: Result<AuthContext> = async {
                     if token.is_empty() {
-                        Err(core::Error::missing_api_key())?
+                        Err(core::Error::missing_api_key())?;
                     }
 
                     // Rejects malformed tokens before any DB request.

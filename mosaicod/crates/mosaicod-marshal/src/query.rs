@@ -370,7 +370,7 @@ mod tests {
     #[test]
     fn test_convert_user_metadata_invalid_key_empty() {
         let mut input_map = HashMap::new();
-        input_map.insert("".to_string(), int_condition(proto_query::Operator::Eq, 42));
+        input_map.insert(String::new(), int_condition(proto_query::Operator::Eq, 42));
 
         let result = user_metadata(input_map);
         assert!(result.is_err());

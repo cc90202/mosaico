@@ -454,7 +454,7 @@ impl StoreOptimizer {
             // reaps it on its own schedule instead of it sitting locked for MAX_LEASE_NS.
             let topic_res = tokio::select! {
                 biased;
-                _ = shutdown_notifier.cancelled() => {
+                () = shutdown_notifier.cancelled() => {
                     info!(
                         "Shutdown received. Interrupting optimization of topic {} early; it will be retried on the next run.",
                         acquired_topic.topic_record.locator()
@@ -475,7 +475,7 @@ impl StoreOptimizer {
             };
 
             match topic_res {
-                Ok(_) => {
+                Ok(()) => {
                     self.result
                         .completed
                         .push(acquired_topic.topic_record.locator());
@@ -544,7 +544,7 @@ impl StoreOptimizer {
             self.reset();
 
             match self.optimize(&shutdown_notifier).await {
-                Ok(_) => {
+                Ok(()) => {
                     let errors_list = self
                         .result
                         .failed
@@ -589,9 +589,9 @@ impl StoreOptimizer {
 
             tokio::select! {
                 // The interval is non-negative by construction, so the default is never used.
-                _ = tokio::time::sleep(self.time_interval.to_std().unwrap_or_default()) => {
+                () = tokio::time::sleep(self.time_interval.to_std().unwrap_or_default()) => {
                 }
-                _ = shutdown_notifier.cancelled() => {
+                () = shutdown_notifier.cancelled() => {
                     info!("Exiting store optimization background routine. Shutdown received.");
                     break; // Exit the loop immediately
                 }

@@ -45,9 +45,10 @@ async fn test_do_put(pool: sqlx::Pool<db::DatabaseType>) {
         .unwrap();
 
     let mut response_reader = response.into_inner();
-    if response_reader.message().await.unwrap().is_some() {
-        panic!("Received a not-empty response!");
-    }
+    assert!(
+        !response_reader.message().await.unwrap().is_some(),
+        "Received a not-empty response!"
+    );
 
     // Check do_put() without descriptor.
     let batches = vec![ext::arrow::testing::dummy_batch(7, 10000, 5, 1, 1)];

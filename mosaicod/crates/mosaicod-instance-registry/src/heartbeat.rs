@@ -27,8 +27,8 @@ pub async fn instance_heartbeat_loop(
 
     loop {
         tokio::select! {
-            _ = tokio::time::sleep(interval) => {}
-            _ = shutdown.cancelled() => break,
+            () = tokio::time::sleep(interval) => {}
+            () = shutdown.cancelled() => break,
         }
 
         let now = chrono::Utc::now().timestamp();
@@ -39,7 +39,7 @@ pub async fn instance_heartbeat_loop(
                 warn!(
                     "failed to send heartbeat for instance {}: {}",
                     instance_id, e
-                )
+                );
             })
             .unwrap_or(true);
 

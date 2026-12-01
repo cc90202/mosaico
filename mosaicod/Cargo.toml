@@ -27,6 +27,7 @@ redundant_lifetimes = "warn"
 trivial_numeric_casts = "warn"
 unsafe_op_in_unsafe_fn = "warn"
 unused_lifetimes = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
@@ -66,6 +67,17 @@ implicit_clone = "warn"
 cloned_instead_of_copied = "warn"
 large_types_passed_by_value = "warn"
 ref_option = "warn"
+# Modern idioms.
+redundant_closure_for_method_calls = "warn"
+ignored_unit_patterns = "warn"
+semicolon_if_nothing_returned = "warn"
+manual_assert = "warn"
+needless_raw_string_hashes = "warn"
+manual_string_new = "warn"
+redundant_else = "warn"
+if_not_else = "warn"
+explicit_into_iter_loop = "warn"
+explicit_iter_loop = "warn"
 
 [workspace.dependencies]
 # Internal crates

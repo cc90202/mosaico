@@ -111,7 +111,7 @@ impl ClausesCompiler {
             return self;
         }
 
-        for predicate in filter.into_iter() {
+        for predicate in filter {
             let (ontology_field, op, aggr) = predicate.into_parts();
             // Only plain predicates are allowed here: aggregated predicates must be split out with
             // `split_by_aggregator` and compiled by `TopicAggregateQueryBuilder`

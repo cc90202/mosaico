@@ -463,7 +463,7 @@ mod tests {
         if let Some(idx) = qr
             .clauses
             .iter()
-            .position(|c| c == r#"mosaico_regex_match(topic.locator_name, $1)"#)
+            .position(|c| c == r"mosaico_regex_match(topic.locator_name, $1)")
         {
             assert_eq!(qr.values[idx], query::Value::Text("^my-topic$".to_owned()));
         } else {
@@ -473,7 +473,7 @@ mod tests {
         if let Some(idx) = qr
             .clauses
             .iter()
-            .position(|c| c == r#"topic.ontology_tag != $2"#)
+            .position(|c| c == r"topic.ontology_tag != $2")
         {
             assert_eq!(
                 qr.values[idx],
@@ -578,7 +578,7 @@ mod tests {
         let found = qr
             .clauses
             .iter()
-            .any(|c| c.contains(r#"jsonb_path_exists(topic.user_metadata, $1::jsonpath)"#));
+            .any(|c| c.contains(r"jsonb_path_exists(topic.user_metadata, $1::jsonpath)"));
         assert!(found, "match clause not found in {:?}", qr.clauses);
         assert_eq!(
             qr.values[0],

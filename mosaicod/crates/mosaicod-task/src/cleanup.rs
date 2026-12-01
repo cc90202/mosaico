@@ -135,9 +135,9 @@ impl Cleanup {
 
             tokio::select! {
                 // The interval is non-negative by construction, so the default is never used.
-                _ = tokio::time::sleep(self.time_interval.to_std().unwrap_or_default()) => {
+                () = tokio::time::sleep(self.time_interval.to_std().unwrap_or_default()) => {
                 }
-                _ = shutdown_notifier.cancelled() => {
+                () = shutdown_notifier.cancelled() => {
                     info!("Exiting cleanup background routine. Shutdown received.");
                     break; // Exit the loop immediately
                 }
@@ -288,12 +288,11 @@ impl Cleanup {
         } else if path_in_store.starts_with(types::TOPIC_FOLDER_PREFIX) {
             return Ok(db::topic_find_path_in_store(&mut cx, path_in_store).await?
                 || db::topic_optimization_find_path_in_store(&mut cx, path_in_store).await?);
-        } else {
-            warn!(
-                "Found unexpected file in store: {}. Was it added manually?",
-                path_in_store
-            );
         }
+        warn!(
+            "Found unexpected file in store: {}. Was it added manually?",
+            path_in_store
+        );
 
         Ok(false)
     }
@@ -354,7 +353,7 @@ mod tests {
             Option<i64>,
         )>,
     ) {
-        let sample = r#"Some example text"#;
+        let sample = r"Some example text";
         let buffer = sample.as_bytes();
 
         let mut seqs_info = Vec::with_capacity(num_seqs as usize);

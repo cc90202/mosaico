@@ -205,7 +205,7 @@ fn auth(auth: ApiKey) -> Result<()> {
                 Ok(())
             });
 
-            res?
+            res?;
         }
     };
 
@@ -214,7 +214,7 @@ fn auth(auth: ApiKey) -> Result<()> {
 
 fn print_authz_policy_details(policy: &types::ApiKey) {
     let created_datetime: types::DateTime = policy.created_at.into();
-    let expired_datetime: Option<types::DateTime> = policy.expires_at.map(|t| t.into());
+    let expired_datetime: Option<types::DateTime> = policy.expires_at.map(std::convert::Into::into);
 
     println!("{:>13} {}", "CREATED:".bold(), created_datetime);
 

@@ -34,8 +34,12 @@ impl Query {
 
         let (seq_filt, top_filt, on_filt) = filter.into_parts();
 
-        let no_topic_filter = seq_filt.as_ref().is_none_or(|f| f.is_empty())
-            && top_filt.as_ref().is_none_or(|f| f.is_empty());
+        let no_topic_filter = seq_filt
+            .as_ref()
+            .is_none_or(mosaicod_query::SequenceFilter::is_empty)
+            && top_filt
+                .as_ref()
+                .is_none_or(mosaicod_query::TopicFilter::is_empty);
 
         // This holds the set of topic that the user requested with topic and sequence filters
         let on_topics = {

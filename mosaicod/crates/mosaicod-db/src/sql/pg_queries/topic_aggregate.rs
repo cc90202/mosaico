@@ -31,7 +31,7 @@ impl TopicAggregateQueryBuilder {
         let mut having_compiler = super::SqlQueryCompiler::new(placeholder.clone());
         let mut clauses = Vec::new();
 
-        for predicate in filter.into_iter() {
+        for predicate in filter {
             let (field, op, aggr) = predicate.into_parts();
             let field = field.field_str();
             let aggr_err = |err| query::Error::AggregatorError {

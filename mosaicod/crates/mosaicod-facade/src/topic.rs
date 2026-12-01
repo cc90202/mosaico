@@ -373,7 +373,7 @@ pub async fn writer(
     if *topic_uuid != topic_record.uuid() {
         Err(core::Error::unauthorized(
             "received uuid does not match topic uuid.".to_string(),
-        ))?
+        ))?;
     }
 
     // Precondition: check if topic has already been finalized or if someone else is already uploading data.
@@ -557,7 +557,7 @@ pub async fn streaming_read_prepare(
     let topic_status = internal::status(&topic_record)?;
 
     if topic_status == Status::Empty {
-        Err(core::Error::missing_doput(locator.to_string()))?
+        Err(core::Error::missing_doput(locator.to_string()))?;
     }
 
     // Here path_in_store should be already set and available,

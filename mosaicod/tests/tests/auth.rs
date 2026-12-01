@@ -211,7 +211,7 @@ async fn test_api_key_invalid_token(pool: sqlx::Pool<db::DatabaseType>) {
 
     let mut client_2 = common::ClientBuilder::new(common::HOST, port)
         .enable_tls()
-        .with_api_key("".to_string())
+        .with_api_key(String::new())
         .build()
         .await;
 

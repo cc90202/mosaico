@@ -72,7 +72,7 @@ impl Handle {
         self.shutdown.shutdown();
 
         if let Err(e) = self.join_handle.await {
-            println!("Store optimizer failed: {e}")
+            println!("Store optimizer failed: {e}");
         }
     }
 

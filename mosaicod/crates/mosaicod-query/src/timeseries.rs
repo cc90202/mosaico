@@ -87,7 +87,7 @@ impl TimeseriesEngine {
             .set_bool("datafusion.execution.parquet.reorder_filters", true);
 
         if let Some(batch_size) = batch_size {
-            conf = conf.with_batch_size(batch_size)
+            conf = conf.with_batch_size(batch_size);
         }
 
         let ctx = SessionContext::new_with_config_rt(conf, self.runtime.clone());
@@ -191,7 +191,10 @@ impl TimeseriesResult {
     }
 
     pub async fn stream(self) -> Result<SendableRecordBatchStream, Error> {
-        self.data_frame.execute_stream().await.map_err(|e| e.into())
+        self.data_frame
+            .execute_stream()
+            .await
+            .map_err(std::convert::Into::into)
     }
 
     pub async fn count(self) -> Result<usize, Error> {
@@ -747,7 +750,7 @@ where
 {
     let mut ret: Option<Expr> = None;
 
-    for predicate in filter.into_iter() {
+    for predicate in filter {
         let (field, op, aggr) = predicate.into_parts();
         // Only plain predicates are allowed here: aggregated predicates must be split out with
         // `split_by_aggregator` and compiled by `TopicAggregateQueryBuilder`
@@ -769,26 +772,21 @@ where
                 }
             }?,
             Some(IndexSpecifier::At(i)) => {
-                if !field_schema_is_list(&field, schema)? {
-                    return Err(Error::bad_field_with_message(
-                        field.to_string(),
-                        "expected list type in `schema'".to_owned(),
-                    ));
-                } else {
+                if field_schema_is_list(&field, schema)? {
                     // DataFusion array_element uses 1-indexing; apply any sub-field after indexing.
                     let arr = list_col_expr(&field);
                     let sub = inner_field_segs(&field);
                     let elem = chain_field_accesses(array_element(arr, lit(*i as i64 + 1)), &sub);
                     scalar_op_to_df_expr(elem, op)
-                }
-            }?,
-            Some(IndexSpecifier::Any) => {
-                if !field_schema_is_list(&field, schema)? {
+                } else {
                     return Err(Error::bad_field_with_message(
                         field.to_string(),
                         "expected list type in `schema'".to_owned(),
                     ));
-                } else {
+                }
+            }?,
+            Some(IndexSpecifier::Any) => {
+                if field_schema_is_list(&field, schema)? {
                     let arr = list_col_expr(&field);
                     let sub = inner_field_segs(&field);
                     if sub.is_empty() {
@@ -796,15 +794,15 @@ where
                     } else {
                         any_op_struct_to_df_expr(arr, &sub, op)
                     }
-                }
-            }?,
-            Some(IndexSpecifier::All) => {
-                if !field_schema_is_list(&field, schema)? {
+                } else {
                     return Err(Error::bad_field_with_message(
                         field.to_string(),
                         "expected list type in `schema'".to_owned(),
                     ));
-                } else {
+                }
+            }?,
+            Some(IndexSpecifier::All) => {
+                if field_schema_is_list(&field, schema)? {
                     let arr = list_col_expr(&field);
                     let sub = inner_field_segs(&field);
                     if sub.is_empty() {
@@ -812,6 +810,11 @@ where
                     } else {
                         all_op_struct_to_df_expr(arr, &sub, op)
                     }
+                } else {
+                    return Err(Error::bad_field_with_message(
+                        field.to_string(),
+                        "expected list type in `schema'".to_owned(),
+                    ));
                 }
             }?,
         };

@@ -8,7 +8,7 @@ use mosaicod_store as store;
 /// that facade functions require to perform their operations.
 #[derive(Debug, Clone)]
 pub struct Context {
-    pub store: store::StoreRef,
+    pub(crate) store: store::StoreRef,
     pub db: db::Database,
     pub timeseries_querier: query::TimeseriesEngineRef,
 }

@@ -95,11 +95,12 @@ where
     E: PublicErrorGrpcExt + Send + Sync,
 {
     fn to_status(self) -> std::result::Result<T, tonic::Status> {
-        self.map_err(|e| e.to_status())
+        self.map_err(PublicErrorGrpcExt::to_status)
     }
 
     fn log_to_status(self) -> std::result::Result<T, tonic::Status> {
-        self.inspect_err(|e| e.log()).map_err(|e| e.to_status())
+        self.inspect_err(PublicErrorGrpcExt::log)
+            .map_err(PublicErrorGrpcExt::to_status)
     }
 }
 

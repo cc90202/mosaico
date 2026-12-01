@@ -484,7 +484,10 @@ async fn test_store_optimization_3(pool: sqlx::Pool<db::DatabaseType>) {
         .await
         .unwrap();
 
-    let target_rows = batches.iter().map(|x| x.num_rows()).sum();
+    let target_rows = batches
+        .iter()
+        .map(arrow::array::RecordBatch::num_rows)
+        .sum();
 
     let mut bc = BatchCoalescer::new(batches[0].schema(), target_rows);
 

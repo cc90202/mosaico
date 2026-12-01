@@ -48,7 +48,7 @@ fn db_config_with(max_connections: u32) -> Result<db::Config> {
 
 /// Database configuration for long running commands, with the pool size set by
 /// the `max_db_connections` parameter.
-pub(crate) fn db_config() -> Result<db::Config> {
+fn db_config() -> Result<db::Config> {
     db_config_with(default::params().max_db_connections.value.get())
 }
 
@@ -146,7 +146,7 @@ pub(crate) fn init_runtime() -> Result<tokio::runtime::Runtime> {
         .map_err(|_| core::Error::internal(Some("event loop startup failure".to_owned())))?)
 }
 
-pub(crate) fn init_store() -> Result<store::StoreRef> {
+fn init_store() -> Result<store::StoreRef> {
     let params = default::params();
 
     let endpoint_url: url::Url = params.store_endpoint.value.parse().map_err(|_| {
@@ -176,10 +176,7 @@ pub(crate) fn init_store() -> Result<store::StoreRef> {
     Ok(store)
 }
 
-pub(crate) fn check_store_connectivity(
-    rt: &tokio::runtime::Runtime,
-    store: &store::StoreRef,
-) -> Result<()> {
+fn check_store_connectivity(rt: &tokio::runtime::Runtime, store: &store::StoreRef) -> Result<()> {
     let timeout = std::time::Duration::from_secs(u64::from(
         default::params().store_connection_timeout.value.get(),
     ));

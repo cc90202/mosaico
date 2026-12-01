@@ -93,10 +93,10 @@ pub(crate) fn server_info(
             major: parsed.major,
             minor: parsed.minor,
             patch: parsed.patch,
-            pre: if !parsed.pre.is_empty() {
-                parsed.pre.to_string()
-            } else {
+            pre: if parsed.pre.is_empty() {
                 String::new()
+            } else {
+                parsed.pre.to_string()
             },
         }),
         config: Some(config),

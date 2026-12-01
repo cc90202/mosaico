@@ -384,12 +384,12 @@ pub async fn topic_from_query_filter(
         return Ok(Vec::new());
     }
 
-    let select = r#"
+    let select = r"
         SELECT topic.*
         FROM topic_t topic
         INNER JOIN sequence_t sequence
             ON topic.sequence_id = sequence.sequence_id
-    "#;
+    ";
 
     let mut qb = query::ClausesCompiler::new();
 
@@ -465,7 +465,7 @@ pub async fn topic_from_query_filter(
     // operand of another type would be silently misread (an integer decoded as a float).
     let mut r = sqlx::query(&query).persistent(false);
 
-    for v in qr.values.into_iter() {
+    for v in qr.values {
         match v {
             query::Value::Integer(v) => r = r.bind(v),
             query::Value::Float(v) => r = r.bind(v),

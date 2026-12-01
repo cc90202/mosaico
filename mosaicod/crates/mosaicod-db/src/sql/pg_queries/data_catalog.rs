@@ -145,7 +145,7 @@ pub async fn column_chunk_numeric_create_batch(
         return Ok(());
     }
 
-    let mut query_builder: sqlx::QueryBuilder<sqlx::Postgres> = sqlx::QueryBuilder::new(
+    let mut query_builder: sqlx::QueryBuilder<'_, sqlx::Postgres> = sqlx::QueryBuilder::new(
         "INSERT INTO column_chunk_numeric_t(column_id, chunk_id, min_value, max_value, null_count, nan_count, first_sample_value, last_sample_value, mean_value, m2_value, is_list) ",
     );
 
@@ -177,7 +177,7 @@ pub async fn column_chunk_textual_create_batch(
         return Ok(());
     }
 
-    let mut query_builder: sqlx::QueryBuilder<sqlx::Postgres> = sqlx::QueryBuilder::new(
+    let mut query_builder: sqlx::QueryBuilder<'_, sqlx::Postgres> = sqlx::QueryBuilder::new(
         "INSERT INTO column_chunk_textual_t(column_id, chunk_id, min_value, max_value, null_count, first_sample_value, last_sample_value, is_list) ",
     );
 

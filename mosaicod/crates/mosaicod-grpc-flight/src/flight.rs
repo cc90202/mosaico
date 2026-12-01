@@ -144,7 +144,7 @@ impl Service {
         let stream = endpoint::list_flights(&self.context(), criteria).await?;
 
         // Convert the returned stream inner result error to tonis::Status
-        let stream = stream.map(|item| item.log_to_status());
+        let stream = stream.map(mosaicod_grpc_common::ToStatusExt::log_to_status);
         Ok(Response::new(Box::pin(stream)))
     }
 

@@ -65,7 +65,7 @@ pub(crate) async fn run_worker(
 
     loop {
         let event = tokio::select! {
-            _ = shutdown.cancelled() => break,
+            () = shutdown.cancelled() => break,
             event = rx.recv() => match event {
                 Some(event) => event,
                 None => break,
@@ -100,7 +100,7 @@ pub(crate) async fn run_worker(
             // Waiting here stops the worker from reading the queue, so a slow hook fills it
             // up instead of piling up deliveries.
             let permit = tokio::select! {
-                _ = shutdown.cancelled() => return,
+                () = shutdown.cancelled() => return,
                 permit = permits.clone().acquire_owned() => {
                     // The semaphore is never closed, so this never returns.
                     let Ok(permit) = permit else { return };
@@ -117,7 +117,7 @@ pub(crate) async fn run_worker(
                 let _permit = permit;
 
                 tokio::select! {
-                    _ = shutdown.cancelled() => (),
+                    () = shutdown.cancelled() => (),
                     res = deliver(&client, hook.hook_id, &hook.url, body, &policy) => {
                         if let Err(e) = res {
                             warn!(

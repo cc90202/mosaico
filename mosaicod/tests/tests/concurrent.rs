@@ -37,7 +37,7 @@ async fn test_concurrent_sequence_create(pool: sqlx::Pool<db::DatabaseType>) {
         [&r1, &r2]
             .iter()
             .fold((0usize, 0usize), |(succ, ae), r| match r {
-                Ok(_) => (succ + 1, ae),
+                Ok(()) => (succ + 1, ae),
                 Err(e) if e.code() == tonic::Code::AlreadyExists => (succ, ae + 1),
                 Err(e) => panic!("unexpected error: {e:?}"),
             });

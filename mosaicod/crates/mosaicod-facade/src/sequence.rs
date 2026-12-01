@@ -114,7 +114,7 @@ pub async fn try_create(
             // If the sequence is not in the DB it means that somebody else did the job for us,
             // then there is no need to throw this specific error.
             if !matches!(delete_res, Err(db::Error::NotFound)) {
-                delete_res?
+                delete_res?;
             }
 
             return Err(e);

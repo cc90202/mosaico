@@ -66,7 +66,7 @@ fn extract_command_from_flight_data(
 
     // Check if the descriptor if supported
     if desc.r#type() == DescriptorType::Path {
-        Err(core::Error::unsupported_descriptor())?
+        Err(core::Error::unsupported_descriptor())?;
     }
 
     let decoded = marshal::flight::do_put_cmd(&desc.cmd)?;

@@ -111,9 +111,10 @@ async fn test_topic_create(pool: sqlx::Pool<db::DatabaseType>) -> sqlx::Result<(
     .await
     .unwrap();
 
-    if response.into_inner().message().await.unwrap().is_some() {
-        panic!("Received a not-empty response!");
-    }
+    assert!(
+        !response.into_inner().message().await.unwrap().is_some(),
+        "Received a not-empty response!"
+    );
 
     actions::session_finalize(&mut client, &session_uuid)
         .await
@@ -279,9 +280,10 @@ async fn test_topic_flight_info(pool: sqlx::Pool<db::DatabaseType>) {
         .await
         .unwrap();
 
-    if response.into_inner().message().await.unwrap().is_some() {
-        panic!("Received a not-empty response!");
-    }
+    assert!(
+        !response.into_inner().message().await.unwrap().is_some(),
+        "Received a not-empty response!"
+    );
 
     let info = actions::get_flight_info(&mut client, topic_name, None)
         .await
@@ -328,9 +330,10 @@ async fn test_topic_flight_info(pool: sqlx::Pool<db::DatabaseType>) {
         .await
         .unwrap();
 
-    if response.into_inner().message().await.unwrap().is_some() {
-        panic!("Received a not-empty response!");
-    }
+    assert!(
+        !response.into_inner().message().await.unwrap().is_some(),
+        "Received a not-empty response!"
+    );
 
     let info = actions::get_flight_info(&mut client, topic_name, None)
         .await
@@ -534,9 +537,10 @@ async fn test_topic_flight_info_time_window_last_chunk(pool: sqlx::Pool<db::Data
         .await
         .unwrap();
 
-    if response.into_inner().message().await.unwrap().is_some() {
-        panic!("Received a not-empty response!");
-    }
+    assert!(
+        !response.into_inner().message().await.unwrap().is_some(),
+        "Received a not-empty response!"
+    );
 
     // Sanity check: the upload did produce two chunks.
     let info = actions::get_flight_info(&mut client, topic_name, None)
@@ -607,9 +611,10 @@ async fn test_topic_flight_info_time_window_overlaps_two_chunks(
         .await
         .unwrap();
 
-    if response.into_inner().message().await.unwrap().is_some() {
-        panic!("Received a not-empty response!");
-    }
+    assert!(
+        !response.into_inner().message().await.unwrap().is_some(),
+        "Received a not-empty response!"
+    );
 
     // Sanity check: the upload did produce two chunks.
     let info = actions::get_flight_info(&mut client, topic_name, None)
@@ -677,9 +682,10 @@ async fn test_topic_flight_info_app_metadata_with_data(pool: sqlx::Pool<db::Data
         .await
         .unwrap();
 
-    if response.into_inner().message().await.unwrap().is_some() {
-        panic!("Received a not-empty response!");
-    }
+    assert!(
+        !response.into_inner().message().await.unwrap().is_some(),
+        "Received a not-empty response!"
+    );
 
     actions::session_finalize(&mut client, &session_uuid)
         .await
@@ -728,7 +734,7 @@ async fn test_topic_flight_info_app_metadata_with_data(pool: sqlx::Pool<db::Data
             .metadata
             .properties
             .completed_at
-            .map(|ts| ts.as_i64())
+            .map(mosaicod_core::types::Timestamp::as_i64)
     );
 
     assert_eq!(app_metadata.data_info.total_chunks, 1);

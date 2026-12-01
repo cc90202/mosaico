@@ -215,7 +215,7 @@ impl Builder {
             let path = self
                 .endpoint
                 .to_file_path()
-                .map_err(|_| Error::InvalidEndpoint(self.endpoint.to_string()))?;
+                .map_err(|()| Error::InvalidEndpoint(self.endpoint.to_string()))?;
 
             let path = path.join(self.bucket);
             return Store::try_from_filesystem(&path);
@@ -437,7 +437,7 @@ impl Store {
             .await?
             .common_prefixes
             .into_iter()
-            .map(|p| p.into())
+            .map(std::convert::Into::into)
             .collect();
 
         Ok(subfolders)
@@ -613,7 +613,7 @@ mod test {
                 .is_ok()
         );
 
-        let sample = r#"Some example text"#;
+        let sample = r"Some example text";
         let buffer = sample.as_bytes();
 
         let target = "write_text";
@@ -747,7 +747,7 @@ mod test {
             .build()
             .unwrap();
 
-        let sample = r#"Some example text"#;
+        let sample = r"Some example text";
         let buffer = sample.as_bytes();
 
         let target = "write_text";

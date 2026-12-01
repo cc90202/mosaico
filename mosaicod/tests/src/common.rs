@@ -180,7 +180,7 @@ impl Server {
         self.shutdown.shutdown();
 
         if let Err(e) = self.server_join_handle.await {
-            println!("Flight server failed: {e}")
+            println!("Flight server failed: {e}");
         }
     }
 
@@ -202,7 +202,7 @@ impl Server {
         permissions: types::auth::Permissions,
         expires_at: Option<types::Timestamp>,
     ) -> types::ApiKey {
-        let handle = facade::auth::create(&self.context(), permissions, "".to_string(), expires_at)
+        let handle = facade::auth::create(&self.context(), permissions, String::new(), expires_at)
             .await
             .expect("Failed to create api.");
 
@@ -321,9 +321,8 @@ impl ClientBuilder {
         let channel = channel.connect().await.unwrap_or_else(|e| {
             if let Some(e) = std::error::Error::source(&e) {
                 panic!("Unable to connect to `{url}`: {e}")
-            } else {
-                panic!("Unable to connect to `{url}`: {e}");
             }
+            panic!("Unable to connect to `{url}`: {e}");
         });
 
         let interceptor = self

@@ -292,7 +292,7 @@ pub struct OntologyFieldPath {
 impl OntologyFieldPath {
     /// Returns an iterator over all dot-path segment names in order.
     pub(crate) fn field_segments(&self) -> impl Iterator<Item = &str> {
-        self.segments.iter().map(|s| s.as_str())
+        self.segments.iter().map(std::string::String::as_str)
     }
 
     /// Returns the specifier of the list field, if any.
@@ -369,7 +369,7 @@ impl OntologyField {
 
         for (i, segment) in raw_segments.iter().enumerate() {
             let (name, specifier) =
-                parse_segment(segment).map_err(|_| super::Error::bad_field(v.clone()))?;
+                parse_segment(segment).map_err(|()| super::Error::bad_field(v.clone()))?;
             if name.is_empty() || !valid_key(&name) {
                 return Err(super::Error::bad_field(v));
             }

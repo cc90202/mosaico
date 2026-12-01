@@ -283,7 +283,7 @@ pub async fn do_get_with_ticket(
     let stream = client.do_get(ticket).await?.into_inner();
 
     let record_batch_stream =
-        FlightRecordBatchStream::new_from_flight_data(stream.map_err(|e| e.into()));
+        FlightRecordBatchStream::new_from_flight_data(stream.map_err(std::convert::Into::into));
 
     let mut decoder = record_batch_stream.into_inner();
 

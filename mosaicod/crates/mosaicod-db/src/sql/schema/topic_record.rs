@@ -70,11 +70,12 @@ impl TopicRecord {
     }
 
     pub fn completion_timestamp(&self) -> Option<types::Timestamp> {
-        self.completion_unix_tstamp.map(|ts| ts.into())
+        self.completion_unix_tstamp.map(std::convert::Into::into)
     }
 
     pub fn optimization_end_timestamp(&self) -> Option<types::Timestamp> {
-        self.optimization_end_unix_tstamp.map(|ts| ts.into())
+        self.optimization_end_unix_tstamp
+            .map(std::convert::Into::into)
     }
 
     /// Returns first and last timestamps stored inside topic's data.
