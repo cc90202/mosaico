@@ -15,7 +15,7 @@ impl LogLevel {
             Self::Debug => "trace",
         };
 
-        format!("mosaico={}", level)
+        format!("mosaico={level}")
     }
 }
 

@@ -23,7 +23,7 @@ async fn test_schema_metadata_round_trip(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -137,7 +137,7 @@ async fn test_get_schema_empty_topic(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await

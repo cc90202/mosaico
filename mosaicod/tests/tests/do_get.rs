@@ -18,7 +18,7 @@ async fn test_do_get_basic(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -75,7 +75,7 @@ async fn test_do_get_with_interval(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -286,7 +286,7 @@ async fn test_do_get_unlocked_topic(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/unlocked", sequence_name);
+    let topic_name = &format!("{sequence_name}/unlocked");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -344,7 +344,7 @@ async fn test_do_get_empty_topic(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/empty_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/empty_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -380,7 +380,7 @@ async fn test_do_get_topic_without_data(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/no_data", sequence_name);
+    let topic_name = &format!("{sequence_name}/no_data");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await

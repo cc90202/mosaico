@@ -110,7 +110,7 @@ pub fn regex_to_query_error(regex_err: super::regex::Error, field: String) -> Er
         super::regex::Error::EmptyPattern => Error::empty_pattern(field),
         super::regex::Error::PatternTooLong => Error::pattern_too_long(field),
         super::regex::Error::MalformedPattern(err) => {
-            Error::malformed_pattern(field.to_owned(), err.to_string())
+            Error::malformed_pattern(field, err.to_string())
         }
     }
 }

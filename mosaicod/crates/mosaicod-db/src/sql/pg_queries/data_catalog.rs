@@ -205,7 +205,7 @@ pub async fn chunks_from_filters(
 ) -> Result<Vec<schema::ChunkRecord>, Error> {
     // Collect topic ids, if any
     let ids: Vec<i64> = if let Some(topics) = on_topics {
-        topics.iter().map(|t| t.topic_id as i64).collect()
+        topics.iter().map(|t| i64::from(t.topic_id)).collect()
     } else {
         Vec::new()
     };
@@ -259,7 +259,7 @@ pub async fn topic_ids_from_aggregated_filters(
     on_topics: Option<&Vec<schema::TopicRecord>>,
 ) -> Result<Vec<i32>, Error> {
     let ids: Vec<i64> = if let Some(topics) = on_topics {
-        topics.iter().map(|t| t.topic_id as i64).collect()
+        topics.iter().map(|t| i64::from(t.topic_id)).collect()
     } else {
         Vec::new()
     };
@@ -283,13 +283,12 @@ pub async fn topic_ids_from_aggregated_filters(
 
         let field = predicate.ontology_field();
         let field_str = field.field_str();
-        let stats = match stats_by_field.get(&field_str) {
-            Some(stats) => *stats,
-            None => {
-                let stats = field_stats_kind(exec, field).await?;
-                stats_by_field.insert(field_str.clone(), stats);
-                stats
-            }
+        let stats = if let Some(stats) = stats_by_field.get(&field_str) {
+            *stats
+        } else {
+            let stats = field_stats_kind(exec, field).await?;
+            stats_by_field.insert(field_str.clone(), stats);
+            stats
         };
         let Some((kind, is_list)) = stats else {
             continue;

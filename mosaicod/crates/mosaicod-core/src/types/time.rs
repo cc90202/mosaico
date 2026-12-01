@@ -75,7 +75,7 @@ impl std::ops::Add<std::time::Duration> for Timestamp {
 
 impl From<i64> for Timestamp {
     fn from(value: i64) -> Self {
-        Timestamp(value)
+        Self(value)
     }
 }
 
@@ -88,10 +88,7 @@ impl From<Timestamp> for i64 {
 impl From<chrono::DateTime<chrono::Utc>> for Timestamp {
     fn from(datetime: chrono::DateTime<chrono::Utc>) -> Self {
         Self(datetime.timestamp_nanos_opt().unwrap_or_else(|| {
-            panic!(
-                "unable to retrieve unix timestamp from date time {}",
-                datetime
-            )
+            panic!("unable to retrieve unix timestamp from date time {datetime}")
         }))
     }
 }

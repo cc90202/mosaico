@@ -206,8 +206,7 @@ impl Params {
             || self.grpc_max_decode_message_size.value > GRPC_MSG_MAX_SIZE_BYTES
         {
             let err_msg = format!(
-                "must be in the range: [{}, {}]",
-                GRPC_MSG_MIN_SIZE_BYTES, GRPC_MSG_MAX_SIZE_BYTES
+                "must be in the range: [{GRPC_MSG_MIN_SIZE_BYTES}, {GRPC_MSG_MAX_SIZE_BYTES}]"
             );
 
             Err(error::Error::invalid_configuration(
@@ -219,7 +218,7 @@ impl Params {
         if self.grpc_target_encode_message_size.value == 0
             || self.grpc_target_encode_message_size.value > GRPC_MSG_MAX_SIZE_BYTES
         {
-            let err_msg = format!("must be in the range: (0, {}]", GRPC_MSG_MAX_SIZE_BYTES);
+            let err_msg = format!("must be in the range: (0, {GRPC_MSG_MAX_SIZE_BYTES}]");
 
             Err(error::Error::invalid_configuration(
                 self.grpc_target_encode_message_size.env.clone(),

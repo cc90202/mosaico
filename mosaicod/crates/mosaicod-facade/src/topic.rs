@@ -255,7 +255,7 @@ pub async fn try_create(
         .await
         .map_err(|e| match e {
             db::Error::NotFound => {
-                core::Error::not_found(format!("session with UUID {}", session_uuid))
+                core::Error::not_found(format!("session with UUID {session_uuid}"))
             }
             _ => e.error(),
         })?;
@@ -419,9 +419,8 @@ pub async fn writer(
         let topic_status = internal::status(&topic_record).await?;
         match topic_status {
             Status::Empty => Err(core::Error::internal(Some(format!(
-                "can't set path_in_store for topic {}.\
-            This may be due to a concurrent do_put that fails during initialization",
-                locator
+                "can't set path_in_store for topic {locator}.\
+            This may be due to a concurrent do_put that fails during initialization"
             ))))?,
             Status::Uploading => Err(core::Error::topic_upload_in_progress(locator.to_string()))?,
             Status::Finalized => Err(core::Error::topic_already_finalized(locator.to_string()))?,
@@ -565,8 +564,7 @@ pub async fn streaming_read_prepare(
     let path_in_store = topic_record
         .path_in_store()
         .ok_or(core::error::Error::internal(Some(format!(
-            "Path in store not set for topic {}",
-            locator
+            "Path in store not set for topic {locator}"
         ))))?;
 
     Ok(TopicStreamingReadParams {
@@ -675,8 +673,7 @@ impl HandleWriter {
         let path_in_store = topic_record
             .path_in_store()
             .ok_or(Error::MissingDbData(format!(
-                "No path in store set for topic {}",
-                topic_locator
+                "No path in store set for topic {topic_locator}"
             )))?;
 
         metadata_write_to_store(

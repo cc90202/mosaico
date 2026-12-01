@@ -22,17 +22,17 @@ fn dummy_batch(batch_size: u32, sorted_ts: bool, min_ts: u32) -> RecordBatch {
 
     let ts_vec = if sorted_ts {
         (min_ts..min_ts + batch_size)
-            .map(|x| x as i64)
+            .map(i64::from)
             .collect::<Vec<_>>()
     } else {
         (0..batch_size)
-            .map(|_| random_range(min_ts..min_ts + batch_size) as i64)
+            .map(|_| i64::from(random_range(min_ts..min_ts + batch_size)))
             .collect::<Vec<_>>()
     };
     let val_vec = (0..batch_size).map(|_| random::<i64>()).collect::<Vec<_>>();
 
     RecordBatch::try_new(
-        schema.clone(),
+        schema,
         vec![
             Arc::new(Int64Array::from(ts_vec)),
             Arc::new(Int64Array::from(val_vec)),
@@ -50,7 +50,7 @@ async fn test_do_get_with_unsorted_timestamp(pool: sqlx::Pool<db::DatabaseType>)
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await

@@ -34,10 +34,8 @@ pub async fn do_action(
     perm: &Permissions,
 ) -> grpc_common::Result<DoActionStream> {
     if !has_permissions(&action, perm) {
-        let err_msg = format!(
-            "provided API key has not enough permissions to execute {} action.",
-            action
-        );
+        let err_msg =
+            format!("provided API key has not enough permissions to execute {action} action.");
         Err(core::Error::unauthorized(err_msg))?;
     }
 

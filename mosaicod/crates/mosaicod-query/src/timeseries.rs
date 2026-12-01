@@ -55,10 +55,7 @@ impl TimeseriesEngine {
 
         let runtime = Arc::new(builder.build()?);
 
-        Ok(TimeseriesEngine {
-            runtime,
-            store: store.clone(),
-        })
+        Ok(Self { runtime, store })
     }
 
     /// Read time-series data from a path.
@@ -190,7 +187,7 @@ impl TimeseriesResult {
             self.data_frame
         };
 
-        Ok(TimeseriesResult { data_frame })
+        Ok(Self { data_frame })
     }
 
     pub async fn stream(self) -> Result<SendableRecordBatchStream, Error> {
@@ -851,7 +848,7 @@ mod tests {
 
     async fn write_dummy_file(store: &store::Store, file_path: &str) {
         let batch = arrow::testing::dummy_batch(7, 10000, 5, 1, 1);
-        let schema = batch.schema().clone();
+        let schema = batch.schema();
 
         use parquet::arrow::arrow_writer::ArrowWriter;
 

@@ -304,7 +304,7 @@ impl Store {
         Ok(Self {
             url_schema: bucket_url,
             target: Target::Filesystem(path.as_ref().to_owned()),
-            driver: storage.clone(),
+            driver: storage,
             registry,
         })
     }
@@ -324,7 +324,7 @@ impl Store {
 
         // We map a url parse error into a bad bucket since `s3://` is a valid url
         // and only problem we can get from this is a bucket name non url safe
-        let bucket_url = Url::parse(&format!("s3://{}", bucket))
+        let bucket_url = Url::parse(&format!("s3://{bucket}"))
             .map_err(|_| Error::InvalidBucket("non URL safe string".to_owned()))?;
 
         // Setup connection with object storage service
@@ -352,8 +352,8 @@ impl Store {
         Ok(Self {
             url_schema: bucket_url,
             target: Target::S3Compatible(endpoint),
-            driver: storage.clone(),
-            registry: registry.clone(),
+            driver: storage,
+            registry,
         })
     }
 
@@ -563,7 +563,7 @@ pub mod testing {
         /// The directory name is based on the current timestamp.
         pub fn new_random_on_tmp() -> Result<Self, Box<dyn std::error::Error>> {
             let random_location = mosaicod_core::random::alphabetic(10);
-            let path: std::path::PathBuf = format!("/tmp/{}", random_location).parse()?;
+            let path: std::path::PathBuf = format!("/tmp/{random_location}").parse()?;
             Self::new(path)
         }
     }

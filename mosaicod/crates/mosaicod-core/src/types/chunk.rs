@@ -28,11 +28,11 @@ pub enum Stats {
 
 impl Stats {
     pub fn is_unsupported(&self) -> bool {
-        matches!(self, Stats::Unsupported)
+        matches!(self, Self::Unsupported)
     }
 
     pub fn is_list(&self) -> bool {
-        matches!(self, Stats::ListNumeric(_) | Stats::ListTextual(_))
+        matches!(self, Self::ListNumeric(_) | Self::ListTextual(_))
     }
 }
 

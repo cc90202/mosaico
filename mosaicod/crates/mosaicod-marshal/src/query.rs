@@ -429,8 +429,7 @@ mod tests {
             let result = user_metadata(input_map);
             assert!(
                 result.is_err(),
-                "Expected key '{}' to fail validation, but it succeeded.",
-                key
+                "Expected key '{key}' to fail validation, but it succeeded."
             );
         }
     }

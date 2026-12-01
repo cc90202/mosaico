@@ -68,7 +68,7 @@ impl Handle {
 }
 
 impl From<Handle> for types::ApiKey {
-    fn from(h: Handle) -> types::ApiKey {
+    fn from(h: Handle) -> Self {
         h.api_key
     }
 }

@@ -141,7 +141,7 @@ impl Token {
     /// Generates a new random token.
     pub fn new() -> Self {
         // Use of `.unwrap()` since we are creating a string of known size with alphanumeric chars
-        let payload: TokenPayload = crate::random::alphanumeric(Token::PAYLOAD_LENGTH)
+        let payload: TokenPayload = crate::random::alphanumeric(Self::PAYLOAD_LENGTH)
             .to_lowercase()
             .as_bytes()
             .try_into()
@@ -182,7 +182,7 @@ impl Token {
 impl FromStr for Token {
     type Err = ApiKeyError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let parts: Vec<&str> = s.split(Token::SEPARATOR).collect();
+        let parts: Vec<&str> = s.split(Self::SEPARATOR).collect();
 
         if parts.len() != 3 {
             return Err(ApiKeyError::IncompleteToken);
@@ -190,7 +190,7 @@ impl FromStr for Token {
 
         let (header, payload, checksum) = (parts[0], parts[1], parts[2]);
 
-        if header != Token::HEADER {
+        if header != Self::HEADER {
             return Err(ApiKeyError::BadTokenHeader);
         }
 
@@ -213,10 +213,10 @@ impl std::fmt::Display for Token {
         write!(
             f,
             "{header}{separator}{payload}{separator}{checksum}",
-            header = Token::HEADER,
+            header = Self::HEADER,
             payload = std::str::from_utf8(&self.payload).unwrap(),
             checksum = std::str::from_utf8(&self.fingerprint).unwrap(),
-            separator = Token::SEPARATOR,
+            separator = Self::SEPARATOR,
         )
     }
 }
@@ -258,7 +258,7 @@ impl Permissions {
 
     /// Returns a set granting every capability.
     pub fn all() -> Self {
-        Permissions(Self::ALL)
+        Self(Self::ALL)
     }
 
     pub fn can_read(&self) -> bool {
@@ -280,7 +280,7 @@ impl Permissions {
 
 impl From<Permission> for Permissions {
     fn from(value: Permission) -> Self {
-        Permissions(value as u8)
+        Self(value as u8)
     }
 }
 
@@ -332,7 +332,7 @@ impl TryFrom<u8> for Permissions {
         if value == 0 {
             return Err(ApiKeyError::MissingPermissions);
         }
-        Ok(Permissions(value))
+        Ok(Self(value))
     }
 }
 

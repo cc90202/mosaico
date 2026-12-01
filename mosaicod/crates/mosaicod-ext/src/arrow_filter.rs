@@ -29,17 +29,17 @@ impl ClusteringError {
     pub fn to_status(&self) -> tonic::Status {
         use tonic::Status;
         match self {
-            ClusteringError::ColumnNotFound(col) => {
+            Self::ColumnNotFound(col) => {
                 Status::failed_precondition(format!("timestamp column `{col}` not found"))
             }
-            ClusteringError::HasNulls(col) => {
+            Self::HasNulls(col) => {
                 Status::data_loss(format!("timestamp column `{col}` has null values"))
             }
-            ClusteringError::UnsupportedClusteringDt => {
+            Self::UnsupportedClusteringDt => {
                 Status::invalid_argument("clustering_dt_ns must be greater than 0")
             }
-            ClusteringError::Arrow(arr) => Status::internal(format!("arrow error: {arr}")),
-            ClusteringError::ChannelClosed => Status::cancelled("client disconnected"),
+            Self::Arrow(arr) => Status::internal(format!("arrow error: {arr}")),
+            Self::ChannelClosed => Status::cancelled("client disconnected"),
         }
     }
 }
@@ -552,12 +552,12 @@ mod tests {
 
         assert_eq!(got.len(), 8);
         for (i, c) in (0u32..).zip(got.iter()) {
-            let ts = (i * 100) as i64;
+            let ts = i64::from(i * 100);
             assert_eq!(
                 *c.as_ref().unwrap(),
                 Cluster {
                     timestamp_range: types::TimestampRange::between(ts.into(), ts.into()),
-                    id: i as u64,
+                    id: u64::from(i),
                 }
             );
         }
@@ -595,9 +595,9 @@ mod tests {
 
         assert_eq!(clusters.len(), 1_000);
         for (i, c) in (0u32..).zip(clusters.iter()) {
-            assert_eq!(c.id, i as u64);
+            assert_eq!(c.id, u64::from(i));
             assert_eq!(c.timestamp_range.start, c.timestamp_range.end);
-            assert_eq!(c.timestamp_range.start.as_i64(), (i * 1_000) as i64);
+            assert_eq!(c.timestamp_range.start.as_i64(), i64::from(i * 1_000));
         }
     }
 

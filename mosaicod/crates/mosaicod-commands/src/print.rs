@@ -41,7 +41,7 @@ pub(crate) fn startup_info(
     );
 
     if host.is_loopback() {
-        format_addr(true, format!("{}:{}", host, port).cyan().to_string());
+        format_addr(true, format!("{host}:{port}").cyan().to_string());
         format_addr(false, "use --host to expose".dimmed().to_string());
     } else if host.is_unspecified() {
         // List all machine's network interfaces.
@@ -50,12 +50,12 @@ pub(crate) fn startup_info(
             if let IpAddr::V4(ip_v4) = interface.ip() {
                 format_addr(
                     ip_v4.is_loopback(),
-                    format!("{}:{}", ip_v4, port).cyan().to_string(),
+                    format!("{ip_v4}:{port}").cyan().to_string(),
                 );
             }
         }
     } else {
-        format_addr(false, format!("{}:{}", host, port).cyan().to_string());
+        format_addr(false, format!("{host}:{port}").cyan().to_string());
     }
 
     println!(" {}", "|".bold().purple());
@@ -176,7 +176,7 @@ pub(crate) fn print_instance_list(
         "LAST HEARTBEAT"
     };
     header.push(
-        format!("{:<W_HEARTBEAT$}", heartbeat_header)
+        format!("{heartbeat_header:<W_HEARTBEAT$}")
             .bold()
             .to_string(),
     );
@@ -207,8 +207,7 @@ pub(crate) fn print_instance_list(
 
         let kind = instance
             .kind()
-            .map(|k| k.to_string())
-            .unwrap_or_else(|| "unknown".to_owned());
+            .map_or_else(|| "unknown".to_owned(), |k| k.to_string());
 
         let mode = if instance.one_shot {
             "one-shot"
@@ -250,7 +249,7 @@ pub(crate) fn print_instance_list(
         } else {
             format_elapsed_since(chrono::Utc::now() - last_heartbeat_datetime)
         };
-        row.push(format!("{:<W_HEARTBEAT$}", heartbeat_str));
+        row.push(format!("{heartbeat_str:<W_HEARTBEAT$}"));
         row.push(status_str.to_string());
 
         println!("{}", row.join(" "));
@@ -276,8 +275,7 @@ pub(crate) fn print_cleanup_status(
         .and_then(|id| instances.iter().find(|i| i.instance_id == id));
 
     let by_instance = owning_instance
-        .map(|i| format!(" by instance {} ({})", i.instance_id, i.hostname))
-        .unwrap_or_default();
+        .map_or_default(|i| format!(" by instance {} ({})", i.instance_id, i.hostname));
 
     match log.end_datetime() {
         None => {

@@ -46,7 +46,7 @@ where
         env: &Env,
         file_value: Option<T>,
         default: T,
-    ) -> error::PublicResult<Param<T, V>>
+    ) -> error::PublicResult<Self>
     where
         T: std::str::FromStr,
         <T as FromStr>::Err: std::fmt::Display,
@@ -68,7 +68,7 @@ where
         env_name: &str,
         env: &Env,
         file_value: Option<T>,
-    ) -> error::PublicResult<Param<T, V>>
+    ) -> error::PublicResult<Self>
     where
         T: std::str::FromStr,
         <T as FromStr>::Err: std::fmt::Display,
@@ -97,7 +97,7 @@ where
         env: &Env,
         file_path: Option<String>,
         default: T,
-    ) -> error::PublicResult<Param<T, V>>
+    ) -> error::PublicResult<Self>
     where
         T: std::str::FromStr,
         <T as FromStr>::Err: std::fmt::Display,
@@ -130,7 +130,7 @@ where
         env_name: &str,
         env: &Env,
         file_path: Option<String>,
-    ) -> error::PublicResult<Param<T, V>>
+    ) -> error::PublicResult<Self>
     where
         T: std::str::FromStr,
         <T as FromStr>::Err: std::fmt::Display,

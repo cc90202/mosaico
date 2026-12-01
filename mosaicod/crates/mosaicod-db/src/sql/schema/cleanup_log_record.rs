@@ -32,10 +32,7 @@ impl CleanupLogRecord {
     pub fn end_datetime(&self) -> Option<chrono::DateTime<chrono::Utc>> {
         self.end_unix_tstamp_secs.map(|t| {
             chrono::DateTime::from_timestamp(t, 0).unwrap_or_else(|| {
-                panic!(
-                    "Error converting cleanup log end UNIX timestamp {} to DateTime",
-                    t
-                )
+                panic!("Error converting cleanup log end UNIX timestamp {t} to DateTime")
             })
         })
     }

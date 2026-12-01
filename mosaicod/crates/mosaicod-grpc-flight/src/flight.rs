@@ -45,7 +45,7 @@ impl Service {
             .map_err(|e| e.to_string())?,
         );
 
-        Ok(Service {
+        Ok(Self {
             store,
             db,
             ts_gw,
@@ -164,7 +164,7 @@ impl Service {
         // Map data stream error (flight error) to a tonic one
         let out_stream = data_stream
             .inspect_err(|e| error!("flight encoding error: {}", e))
-            .map_err(|e| Status::internal(format!("flight encoding error: {}", e)));
+            .map_err(|e| Status::internal(format!("flight encoding error: {e}")));
 
         Ok(Response::new(Box::pin(out_stream)))
     }

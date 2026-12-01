@@ -11,7 +11,7 @@ pub struct Builder {
 
 impl Builder {
     pub fn new(pool: sqlx::Pool<db::DatabaseType>) -> Self {
-        let db = db::testing::Database::new(pool.clone());
+        let db = db::testing::Database::new(pool);
 
         Self {
             time_interval: types::Duration::seconds(0),
@@ -70,7 +70,7 @@ impl Handle {
         self.shutdown.shutdown();
 
         if let Err(e) = self.join_handle.await {
-            println!("Cleanup failed: {}", e)
+            println!("Cleanup failed: {e}")
         }
     }
 

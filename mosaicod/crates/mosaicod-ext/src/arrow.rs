@@ -36,13 +36,13 @@ pub struct Error(Box<dyn std::error::Error + Send + Sync>);
 
 impl From<arrow::error::ArrowError> for Error {
     fn from(value: arrow::error::ArrowError) -> Self {
-        Error(Box::new(value))
+        Self(Box::new(value))
     }
 }
 
 impl From<parquet::errors::ParquetError> for Error {
     fn from(value: parquet::errors::ParquetError) -> Self {
-        Error(Box::new(value))
+        Self(Box::new(value))
     }
 }
 
@@ -233,8 +233,7 @@ fn array_from_flat_field_name(
     let mut current_array: ArrayRef =
         Arc::clone(batch.column_by_name(top_level_name).ok_or_else(|| {
             arrow::error::ArrowError::SchemaError(format!(
-                "can't find top level field `{0}`",
-                top_level_name
+                "can't find top level field `{top_level_name}`"
             ))
         })?);
 
@@ -252,8 +251,7 @@ fn array_from_flat_field_name(
             .downcast_ref::<StructArray>()
             .ok_or_else(|| {
                 arrow::error::ArrowError::SchemaError(format!(
-                    "can't downcast to struct subfield `{0}` for top level field `{1}`",
-                    subfield, top_level_name
+                    "can't downcast to struct subfield `{subfield}` for top level field `{top_level_name}`"
                 ))
             })?;
 
@@ -261,8 +259,7 @@ fn array_from_flat_field_name(
         let (fields, columns) = struct_array.flatten();
         let (pos, _) = fields.find(subfield).ok_or_else(|| {
             arrow::error::ArrowError::SchemaError(format!(
-                "can't find subfield `{0}` for top level field `{1}`",
-                subfield, top_level_name
+                "can't find subfield `{subfield}` for top level field `{top_level_name}`"
             ))
         })?;
         current_array = Arc::clone(&columns[pos]);
@@ -286,7 +283,7 @@ impl SchemaFlattenerIter {
             queue.push_back((String::new(), field.clone(), false));
         }
 
-        SchemaFlattenerIter { field_queue: queue }
+        Self { field_queue: queue }
     }
 }
 
@@ -637,7 +634,7 @@ pub mod testing {
         let empty_vec: Vec<i64> = Vec::new();
 
         RecordBatch::try_new(
-            schema.clone(),
+            schema,
             vec![
                 Arc::new(Int64Array::from(empty_vec.clone())),
                 Arc::new(Int64Array::from(empty_vec)),
@@ -673,7 +670,7 @@ pub mod testing {
         assert_eq!(ts_vec.len(), value_vec.len());
 
         RecordBatch::try_new(
-            schema.clone(),
+            schema,
             vec![
                 Arc::new(Int64Array::from(ts_vec)),
                 Arc::new(Int64Array::from(value_vec)),
@@ -723,7 +720,7 @@ pub mod testing {
         assert_eq!(ts_vec.len(), value_vec.len());
 
         RecordBatch::try_new(
-            schema.clone(),
+            schema,
             vec![
                 Arc::new(Int64Array::from(ts_vec)),
                 Arc::new(builder.finish()),

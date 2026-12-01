@@ -59,7 +59,7 @@ const OUTPUT_FILE_FILLING_PERCENTAGE: f32 = 0.10;
 const MAX_LEASE_NS: i64 = 7 * 86400 * 1_000_000_000; // 7 days (in nanoseconds)
 
 fn df_to_internal_error(err: df::error::DataFusionError) -> core::Error {
-    let err_msg = format!("datafusion error: {}", err);
+    let err_msg = format!("datafusion error: {err}");
     core::Error::internal(Some(err_msg))
 }
 
@@ -548,7 +548,7 @@ impl StoreOptimizer {
                         .failed
                         .iter()
                         .map(|(locator, err)| {
-                            format!("{{\n  topic_locator: {},\n  error: {}\n}}", locator, err)
+                            format!("{{\n  topic_locator: {locator},\n  error: {err}\n}}")
                         })
                         .collect::<Vec<_>>()
                         .join("\n");

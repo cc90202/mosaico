@@ -152,7 +152,7 @@ async fn test_topic_create_invalid_format(pool: sqlx::Pool<db::DatabaseType>) {
 
     for name in bad_names {
         let res = actions::topic_create(&mut client, &session_uuid, name, "").await;
-        assert!(res.is_err(), "topic name {:?} should be rejected", name);
+        assert!(res.is_err(), "topic name {name:?} should be rejected");
         let code = res.unwrap_err().code();
         assert!(
             matches!(
@@ -161,9 +161,7 @@ async fn test_topic_create_invalid_format(pool: sqlx::Pool<db::DatabaseType>) {
                     | tonic::Code::NotFound
                     | tonic::Code::PermissionDenied
             ),
-            "name {:?} got unexpected code {:?}",
-            name,
-            code
+            "name {name:?} got unexpected code {code:?}"
         );
     }
 
@@ -179,7 +177,7 @@ async fn test_topic_delete(pool: sqlx::Pool<db::DatabaseType>) -> sqlx::Result<(
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -376,7 +374,7 @@ async fn test_topic_flight_info_app_metadata_before_data(pool: sqlx::Pool<db::Da
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -409,7 +407,7 @@ async fn test_topic_flight_info_app_metadata_before_data(pool: sqlx::Pool<db::Da
     assert!(app_metadata.metadata.properties.completed_at.is_none());
     assert_eq!(
         app_metadata.metadata.properties.locator.to_string(),
-        topic_name.to_string()
+        topic_name.clone()
     );
     assert_ne!(app_metadata.metadata.properties.created_at.as_i64(), 0);
     assert!(app_metadata.metadata.properties.completed_at.is_none());
@@ -452,7 +450,7 @@ async fn test_topic_flight_info_time_window_no_data(pool: sqlx::Pool<db::Databas
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -483,7 +481,7 @@ async fn test_topic_flight_info_time_window_no_data(pool: sqlx::Pool<db::Databas
     assert!(app_metadata.metadata.properties.completed_at.is_none());
     assert_eq!(
         app_metadata.metadata.properties.locator.to_string(),
-        topic_name.to_string()
+        topic_name.clone()
     );
 
     // Whole-topic stats are still all-zero/unbounded, same as without a time window.
@@ -510,7 +508,7 @@ async fn test_topic_flight_info_time_window_last_chunk(pool: sqlx::Pool<db::Data
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -583,7 +581,7 @@ async fn test_topic_flight_info_time_window_overlaps_two_chunks(
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -651,7 +649,7 @@ async fn test_topic_flight_info_app_metadata_with_data(pool: sqlx::Pool<db::Data
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -697,7 +695,7 @@ async fn test_topic_flight_info_app_metadata_with_data(pool: sqlx::Pool<db::Data
     assert!(app_metadata.metadata.properties.completed_at.is_some());
     assert_eq!(
         app_metadata.metadata.properties.locator.to_string(),
-        topic_name.to_string()
+        topic_name.clone()
     );
     assert_ne!(app_metadata.metadata.properties.created_at.as_i64(), 0);
     assert_ne!(
@@ -767,7 +765,7 @@ async fn test_topic_notification_create(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence_topic_notification_create";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -788,7 +786,7 @@ async fn test_topic_notification_create(pool: sqlx::Pool<db::DatabaseType>) {
         .await
         .unwrap();
 
-    let error_msg = format!("Error in {}", topic_name);
+    let error_msg = format!("Error in {topic_name}");
     actions::topic_notification_create(
         &mut client,
         topic_name,
@@ -809,7 +807,7 @@ async fn test_topic_notification_list(pool: sqlx::Pool<db::DatabaseType>) {
         .build()
         .await;
     let sequence_name = "test_sequence_topic_notification_create";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
     let notification_type = types::NotificationType::Error.to_string();
     let notifications_size = 5;
 
@@ -847,7 +845,7 @@ async fn test_topic_notification_purge(pool: sqlx::Pool<db::DatabaseType>) {
         .build()
         .await;
     let sequence_name = "test_sequence_topic_notification_create";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
     let notification_type = types::NotificationType::Error.to_string();
     let notifications_size = 5;
 
@@ -912,7 +910,7 @@ async fn test_topic_notification_list_empty(pool: sqlx::Pool<db::DatabaseType>) 
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -969,7 +967,7 @@ async fn test_topic_delete_unlocked(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/unlocked_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/unlocked_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -1384,7 +1382,7 @@ async fn test_topic_filter_clusterize_empty_timestamp_range(pool: sqlx::Pool<db:
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/test_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/test_topic");
     let clustering_dt_ns: u64 = 10;
     let ontology = filter::ontology_filter([("imu.acceleration.x", filter::gt(5))]);
 

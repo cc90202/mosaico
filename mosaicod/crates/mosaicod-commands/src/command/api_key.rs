@@ -88,7 +88,7 @@ fn auth(auth: ApiKey) -> Result<()> {
                     types::Timestamp::now()
                         + expires_in
                             .parse::<iso8601::Duration>()
-                            .map_err(|e| core::Error::unsupported_time(e.to_string()))?
+                            .map_err(core::Error::unsupported_time)?
                             .into(),
                 )
             } else if let Some(expires_at) = expires_at {

@@ -110,7 +110,7 @@ async fn test_session_delete(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -200,7 +200,7 @@ async fn test_session_delete_unlocked_with_data(pool: sqlx::Pool<db::DatabaseTyp
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/unfinalized_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/unfinalized_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -236,8 +236,8 @@ async fn test_session_delete_cascades_to_topics(pool: sqlx::Pool<db::DatabaseTyp
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name_a = &format!("{}/topic_a", sequence_name);
-    let topic_name_b = &format!("{}/topic_b", sequence_name);
+    let topic_name_a = &format!("{sequence_name}/topic_a");
+    let topic_name_b = &format!("{sequence_name}/topic_b");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await

@@ -126,7 +126,7 @@ impl Error {
         Self(ErrorKind::SemaphoreClosed)
     }
 
-    pub fn not_a_semver(msg: String) -> Error {
+    pub fn not_a_semver(msg: String) -> Self {
         Self(ErrorKind::NotASemVer(msg))
     }
 }

@@ -45,7 +45,7 @@ impl std::fmt::Display for Error {
             Self::ForeignKeyViolation => write!(f, "foreign key violation"),
             Self::MigrationError(_) => write!(f, "migration error"),
             Self::SerializationError(_) => write!(f, "serialization error"),
-            Self::BadData(msg) => write!(f, "bad data: {0}", msg),
+            Self::BadData(msg) => write!(f, "bad data: {msg}"),
             Self::UnknownNotificationType(_) => write!(f, "unknown notification type"),
             Self::EmptyField => write!(f, "empty field"),
             Self::EmptyQuery => write!(f, "empty query"),

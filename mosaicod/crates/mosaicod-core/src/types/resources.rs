@@ -27,11 +27,11 @@ pub enum ResourceKind {
 impl std::fmt::Display for ResourceKind {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         let kind = match self {
-            ResourceKind::Sequence => "Sequence",
-            ResourceKind::Session => "Session",
-            ResourceKind::Topic => "Topic",
+            Self::Sequence => "Sequence",
+            Self::Session => "Session",
+            Self::Topic => "Topic",
         };
-        write!(f, "{}", kind)
+        write!(f, "{kind}")
     }
 }
 
@@ -141,7 +141,7 @@ pub struct TopicPathInStore(String);
 impl TopicPathInStore {
     fn generate_random_folder_name() -> String {
         let id = ulid::Ulid::generate();
-        format!("{}{}", TOPIC_FOLDER_PREFIX, id)
+        format!("{TOPIC_FOLDER_PREFIX}{id}")
     }
 
     #[allow(clippy::new_without_default)]
@@ -492,7 +492,7 @@ impl SequencePathInStore {
 
     fn generate_random_folder_name() -> String {
         let id = ulid::Ulid::generate();
-        format!("{}{}", SEQUENCE_FOLDER_PREFIX, id)
+        format!("{SEQUENCE_FOLDER_PREFIX}{id}")
     }
 }
 

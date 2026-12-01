@@ -89,31 +89,31 @@ pub enum Value {
 
 impl From<&str> for Value {
     fn from(s: &str) -> Self {
-        Value::Text(s.to_owned())
+        Self::Text(s.to_owned())
     }
 }
 
 impl From<String> for Value {
     fn from(s: String) -> Self {
-        Value::Text(s)
+        Self::Text(s)
     }
 }
 
 impl From<f64> for Value {
     fn from(n: f64) -> Self {
-        Value::Float(n)
+        Self::Float(n)
     }
 }
 
 impl From<i64> for Value {
     fn from(n: i64) -> Self {
-        Value::Integer(n)
+        Self::Integer(n)
     }
 }
 
 impl From<Timestamp> for Value {
     fn from(n: Timestamp) -> Self {
-        Value::Integer(n.into())
+        Self::Integer(n.into())
     }
 }
 
@@ -250,9 +250,9 @@ pub enum IndexSpecifier {
 impl std::fmt::Display for IndexSpecifier {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            IndexSpecifier::At(n) => write!(f, "[{n}]"),
-            IndexSpecifier::Any => write!(f, "[?]"),
-            IndexSpecifier::All => write!(f, "[!]"),
+            Self::At(n) => write!(f, "[{n}]"),
+            Self::Any => write!(f, "[?]"),
+            Self::All => write!(f, "[!]"),
         }
     }
 }
@@ -469,8 +469,8 @@ impl<T> OntologyPredicateGroup<T> {
     }
 
     /// Splits the predicates into several groups, one per ontology tag.
-    pub fn split_by_ontology_tag(self) -> Vec<OntologyPredicateGroup<T>> {
-        let mut map: HashMap<String, OntologyPredicateGroup<T>> = HashMap::new();
+    pub fn split_by_ontology_tag(self) -> Vec<Self> {
+        let mut map: HashMap<String, Self> = HashMap::new();
         for predicate in self.group {
             let tag = predicate.ontology_field().ontology_tag();
             match map.entry(tag.to_owned()) {
@@ -487,7 +487,7 @@ impl<T> OntologyPredicateGroup<T> {
     }
 
     /// Splits the group in two: the predicates with an aggregator and the plain ones.
-    pub fn split_by_aggregator(self) -> (OntologyPredicateGroup<T>, OntologyPredicateGroup<T>) {
+    pub fn split_by_aggregator(self) -> (Self, Self) {
         let (aggregated, plain) = self
             .group
             .into_iter()
@@ -608,20 +608,20 @@ where
     pub fn is_supported_op(&self) -> bool {
         match self {
             Self::Eq(v) => v.support_eq(),
-            Op::Neq(v) => v.support_eq(),
-            Op::Leq(v) => v.support_ordering(),
-            Op::Geq(v) => v.support_ordering(),
-            Op::Lt(v) => v.support_ordering(),
-            Op::Gt(v) => v.support_ordering(),
-            Op::Ex => true,
-            Op::Nex => true,
-            Op::Between(range) => range.min.support_ordering(),
-            Op::Outside(range) => range.min.support_ordering(),
+            Self::Neq(v) => v.support_eq(),
+            Self::Leq(v) => v.support_ordering(),
+            Self::Geq(v) => v.support_ordering(),
+            Self::Lt(v) => v.support_ordering(),
+            Self::Gt(v) => v.support_ordering(),
+            Self::Ex => true,
+            Self::Nex => true,
+            Self::Between(range) => range.min.support_ordering(),
+            Self::Outside(range) => range.min.support_ordering(),
             // If no elements are provided the operation is unsupported
             // (cabba) TODO: check if there is a way to access these methods
             // directly from T
-            Op::In(items) => !items.is_empty() && items[0].support_in(),
-            Op::Match(v) => v.support_match(),
+            Self::In(items) => !items.is_empty() && items[0].support_in(),
+            Self::Match(v) => v.support_match(),
         }
     }
 }

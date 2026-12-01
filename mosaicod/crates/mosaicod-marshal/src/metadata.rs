@@ -45,7 +45,7 @@ impl MetadataBlob for JsonMetadataBlob {
     }
 
     #[allow(refining_impl_trait)]
-    fn try_from_str(v: &str) -> Result<JsonMetadataBlob, Error> {
+    fn try_from_str(v: &str) -> Result<Self, Error> {
         let json =
             serde_json::from_str(v).map_err(|e| Error::DeserializationError(e.to_string()))?;
 
@@ -53,7 +53,7 @@ impl MetadataBlob for JsonMetadataBlob {
             return Err(Error::InvalidJsonKey(invalid_key.to_owned()));
         }
 
-        Ok(JsonMetadataBlob(json))
+        Ok(Self(json))
     }
 
     fn to_bytes(&self) -> Result<Vec<u8>, Error> {
@@ -61,7 +61,7 @@ impl MetadataBlob for JsonMetadataBlob {
     }
 
     #[allow(refining_impl_trait)]
-    fn try_from_slice(bytes: &[u8]) -> Result<JsonMetadataBlob, Error> {
+    fn try_from_slice(bytes: &[u8]) -> Result<Self, Error> {
         let json = serde_json::from_slice(bytes)
             .map_err(|e| Error::DeserializationError(e.to_string()))?;
 
@@ -69,7 +69,7 @@ impl MetadataBlob for JsonMetadataBlob {
             return Err(Error::InvalidJsonKey(invalid_key.to_owned()));
         }
 
-        Ok(JsonMetadataBlob(json))
+        Ok(Self(json))
     }
 }
 

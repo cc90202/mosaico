@@ -66,9 +66,9 @@ impl InstanceRegistryRecord {
     pub fn status(&self) -> types::InstanceStatus {
         let delta =
             (chrono::Utc::now().timestamp() - self.last_heartbeat_unix_tstamp_secs).max(0) as u64;
-        if delta < INSTANCE_STALE_THRESHOLD_SECS as u64 {
+        if delta < u64::from(INSTANCE_STALE_THRESHOLD_SECS) {
             types::InstanceStatus::Alive
-        } else if delta < INSTANCE_DEAD_THRESHOLD_SECS as u64 {
+        } else if delta < u64::from(INSTANCE_DEAD_THRESHOLD_SECS) {
             types::InstanceStatus::Stale
         } else {
             types::InstanceStatus::Dead

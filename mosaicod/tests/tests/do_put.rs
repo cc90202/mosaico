@@ -95,7 +95,7 @@ async fn test_do_put_on_locked_topic(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/locked", sequence_name);
+    let topic_name = &format!("{sequence_name}/locked");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -130,8 +130,8 @@ async fn test_do_put_descriptor_mismatch(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_a = &format!("{}/topic_a", sequence_name);
-    let topic_b = &format!("{}/topic_b", sequence_name);
+    let topic_a = &format!("{sequence_name}/topic_a");
+    let topic_b = &format!("{sequence_name}/topic_b");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -161,7 +161,7 @@ async fn test_do_put_no_schema_empty_batches(pool: sqlx::Pool<db::DatabaseType>)
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/no_batches", sequence_name);
+    let topic_name = &format!("{sequence_name}/no_batches");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -187,7 +187,7 @@ async fn test_do_put_schema_with_empty_batches(pool: sqlx::Pool<db::DatabaseType
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/no_batches", sequence_name);
+    let topic_name = &format!("{sequence_name}/no_batches");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -224,7 +224,7 @@ async fn test_do_put_nullable_timestamp(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/nullable_timestamp", sequence_name);
+    let topic_name = &format!("{sequence_name}/nullable_timestamp");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -273,7 +273,7 @@ async fn test_do_put_duplicate_field(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/duplicate_field", sequence_name);
+    let topic_name = &format!("{sequence_name}/duplicate_field");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await

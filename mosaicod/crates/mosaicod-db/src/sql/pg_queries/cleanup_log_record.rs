@@ -66,7 +66,7 @@ pub async fn cleanup_log_history(
     let res = sqlx::query_as!(
         schema::CleanupLogRecord,
         r#"SELECT * FROM cleanup_log_t ORDER BY start_unix_tstamp_secs DESC LIMIT $1"#,
-        limit as i64
+        i64::from(limit)
     )
     .fetch_all(exe.as_exec())
     .await?;

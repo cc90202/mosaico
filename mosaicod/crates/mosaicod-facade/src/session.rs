@@ -66,7 +66,7 @@ pub async fn finalize(context: &Context, uuid: &types::Uuid) -> Result<types::Se
     let session_record = db::session_find_by_uuid(&mut tx, uuid, db::RowLocking::Exclusive)
         .await
         .map_err(|e| match e {
-            db::Error::NotFound => core::Error::not_found(format!("session with UUID {}", uuid)),
+            db::Error::NotFound => core::Error::not_found(format!("session with UUID {uuid}")),
             _ => e.error(),
         })?;
 

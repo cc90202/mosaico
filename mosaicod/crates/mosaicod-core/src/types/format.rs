@@ -34,9 +34,9 @@ impl Format {
     /// Returns the format name.
     fn name(&self) -> &'static str {
         match self {
-            Format::Default => "default",
-            Format::Ragged => "ragged",
-            Format::Image => "image",
+            Self::Default => "default",
+            Self::Ragged => "ragged",
+            Self::Image => "image",
         }
     }
 }

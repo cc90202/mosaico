@@ -36,7 +36,7 @@ async fn test_concurrent_sequence_create(pool: sqlx::Pool<db::DatabaseType>) {
             .fold((0usize, 0usize), |(succ, ae), r| match r {
                 Ok(_) => (succ + 1, ae),
                 Err(e) if e.code() == tonic::Code::AlreadyExists => (succ, ae + 1),
-                Err(e) => panic!("unexpected error: {:?}", e),
+                Err(e) => panic!("unexpected error: {e:?}"),
             });
 
     assert_eq!(success_count, 1);
@@ -56,7 +56,7 @@ async fn test_concurrent_session_finalize(pool: sqlx::Pool<db::DatabaseType>) {
     let mut client = common::ClientBuilder::new(common::HOST, port).build().await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -106,7 +106,7 @@ async fn test_concurrent_do_put_same_topic(pool: sqlx::Pool<db::DatabaseType>) {
     let mut client = common::ClientBuilder::new(common::HOST, port).build().await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/concurrent_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/concurrent_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -177,8 +177,8 @@ async fn test_concurrent_topic_create_during_finalize(pool: sqlx::Pool<db::Datab
     let mut client = common::ClientBuilder::new(common::HOST, port).build().await;
 
     let sequence_name = "test_sequence";
-    let existing_topic = &format!("{}/existing", sequence_name);
-    let new_topic = &format!("{}/new", sequence_name);
+    let existing_topic = &format!("{sequence_name}/existing");
+    let new_topic = &format!("{sequence_name}/new");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -239,7 +239,7 @@ async fn test_concurrent_read_during_write(pool: sqlx::Pool<db::DatabaseType>) {
     let mut client = common::ClientBuilder::new(common::HOST, port).build().await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/read_during_write", sequence_name);
+    let topic_name = &format!("{sequence_name}/read_during_write");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -314,7 +314,7 @@ async fn test_concurrent_notification_create(pool: sqlx::Pool<db::DatabaseType>)
                 &mut c,
                 &name,
                 types::NotificationType::Error.to_string(),
-                format!("concurrent msg {}", i),
+                format!("concurrent msg {i}"),
             )
             .await
         }));
@@ -379,7 +379,7 @@ async fn test_stress_many_sequences_in_parallel(pool: sqlx::Pool<db::DatabaseTyp
     for i in 0..n_sequences {
         let mut c = common::ClientBuilder::new(common::HOST, port).build().await;
         handles.push(tokio::spawn(async move {
-            let name = format!("stress_seq_{}", i);
+            let name = format!("stress_seq_{i}");
             actions::sequence_create(&mut c, &name, "").await
         }));
     }

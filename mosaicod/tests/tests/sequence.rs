@@ -301,7 +301,7 @@ async fn test_sequence_delete(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -477,7 +477,7 @@ async fn test_sequence_delete_cascades(pool: sqlx::Pool<db::DatabaseType>) {
         .await;
 
     let sequence_name = "test_sequence";
-    let topic_name = &format!("{}/my_topic", sequence_name);
+    let topic_name = &format!("{sequence_name}/my_topic");
 
     actions::sequence_create(&mut client, sequence_name, "")
         .await
@@ -656,8 +656,7 @@ async fn test_sequence_create_invalid_chars(pool: sqlx::Pool<db::DatabaseType>) 
         assert_eq!(
             res.unwrap_err().code(),
             tonic::Code::InvalidArgument,
-            "name {:?} should be rejected",
-            name
+            "name {name:?} should be rejected"
         );
     }
 

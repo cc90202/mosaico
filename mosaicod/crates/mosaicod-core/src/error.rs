@@ -49,7 +49,7 @@ impl std::fmt::Display for dyn PublicError + Send + Sync {
             client_string.push_str(&format!(" See {link} for more details."));
         }
 
-        write!(f, "{}", client_string)
+        write!(f, "{client_string}")
     }
 }
 

@@ -17,13 +17,13 @@ impl error::PublicError for MetadataError {
     /// if that fails, it's an internal bug, not bad input.
     fn error(&self) -> error::Error {
         match self {
-            MetadataError::InvalidJsonKey(msg) => {
-                error::Error::bad_request(format!("invalid json key: {}", msg))
+            Self::InvalidJsonKey(msg) => {
+                error::Error::bad_request(format!("invalid json key: {msg}"))
             }
-            MetadataError::DeserializationError(msg) => {
-                error::Error::bad_request(format!("invalid metadata json: {}", msg))
+            Self::DeserializationError(msg) => {
+                error::Error::bad_request(format!("invalid metadata json: {msg}"))
             }
-            MetadataError::SerializationError(_) => {
+            Self::SerializationError(_) => {
                 error::Error::internal(Some("marshalling failed".to_owned()))
             }
         }

@@ -188,7 +188,7 @@ impl Query {
                             .read(chunk.data_file(), serialization_format, None)
                             .await?;
 
-                        let qr = qr.filter(plain_predicates.to_owned())?;
+                        let qr = qr.filter(plain_predicates.clone())?;
 
                         // Set this to true to print a log message that the chunk will be discarded
                         let mut is_discarded = false;

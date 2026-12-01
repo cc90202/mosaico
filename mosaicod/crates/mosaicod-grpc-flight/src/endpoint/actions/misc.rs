@@ -30,7 +30,7 @@ mod tests {
         mosaicod_config::testing::load();
 
         if let ActionResponse::Info(v) = info().unwrap() {
-            println!("server info: {:?}", v);
+            println!("server info: {v:?}");
         }
     }
 }

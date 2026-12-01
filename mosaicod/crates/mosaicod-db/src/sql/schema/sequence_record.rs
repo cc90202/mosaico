@@ -53,6 +53,6 @@ impl SequenceRecord {
     }
 
     pub fn path_in_store(&self) -> types::SequencePathInStore {
-        self.path_in_store.to_owned().into()
+        self.path_in_store.clone().into()
     }
 }

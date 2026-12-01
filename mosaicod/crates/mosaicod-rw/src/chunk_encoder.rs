@@ -42,7 +42,7 @@ impl InMemoryChunkEncoder {
     /// This fallible constructor initializes an appropriate underlying writer
     /// based on the provided `format`.
     pub fn try_new(schema: Arc<Schema>, format: types::Format) -> Result<Self, Error> {
-        Ok(InMemoryChunkEncoder {
+        Ok(Self {
             writer: Writer::new(&schema, format)?,
             format,
             stats: mosaicod_ext::arrow::ontology_model_stats_from_schema(&schema),
@@ -243,7 +243,7 @@ mod tests {
         ]));
 
         RecordBatch::try_new(
-            schema.clone(),
+            schema,
             vec![
                 timestamp_array,
                 label_array,

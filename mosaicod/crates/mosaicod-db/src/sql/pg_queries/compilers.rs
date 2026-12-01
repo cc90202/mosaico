@@ -33,7 +33,7 @@ impl SqlQueryCompiler {
 
     fn consume_placeholder(&mut self) -> String {
         let current_idx = self.placeholder.consume();
-        format!("${}", current_idx)
+        format!("${current_idx}")
     }
 }
 
@@ -180,7 +180,7 @@ mod internal {
 
         fn consume_placeholder(&mut self) -> String {
             let current_idx = self.placeholder.consume();
-            format!("${}", current_idx)
+            format!("${current_idx}")
         }
 
         /// Builds a JSONPath from a dotted user metadata key (e.g. `a.task_*.b[0]`).
@@ -403,7 +403,7 @@ mod internal {
                         // We construct the entire JSONPath string here and pass it through a parameter
                         // to avoid possible SQL injections that could occur if we passed the user-provided
                         // regex_pattern directly in the clause.
-                        let value = format!("{} ? (@ like_regex \"{}\")", field, regex_pattern);
+                        let value = format!("{field} ? (@ like_regex \"{regex_pattern}\")");
 
                         query::CompiledClause::new(clause, vec![query::Value::Text(value)])
                     } else {

@@ -234,10 +234,10 @@ fn data_info_from_proto(value: proto_flight::TopicAppMetadataDataInfo) -> types:
     types::TopicDataInfo {
         total_chunks: value.total_chunks_count,
         total_bytes: value.total_bytes,
-        timestamp_range: value
-            .interval
-            .map(super::timestamp_range_from_proto)
-            .unwrap_or(types::TimestampRange::unbounded()),
+        timestamp_range: value.interval.map_or(
+            types::TimestampRange::unbounded(),
+            super::timestamp_range_from_proto,
+        ),
         total_row_count: value.total_row_count,
     }
 }
@@ -259,10 +259,10 @@ fn time_window_info_from_proto(
     value: proto_flight::TopicAppMetadataTimeWindow,
 ) -> types::TopicTimeWindowInfo {
     types::TopicTimeWindowInfo {
-        timestamp_range: value
-            .interval
-            .map(super::timestamp_range_from_proto)
-            .unwrap_or(types::TimestampRange::unbounded()),
+        timestamp_range: value.interval.map_or(
+            types::TimestampRange::unbounded(),
+            super::timestamp_range_from_proto,
+        ),
         row_count: value.row_count,
     }
 }

@@ -49,7 +49,7 @@ pub struct ServerBuilder {
 
 impl ServerBuilder {
     pub fn new(host: IpAddr, pool: sqlx::Pool<db::DatabaseType>) -> Self {
-        let db = db::testing::Database::new(pool.clone());
+        let db = db::testing::Database::new(pool);
 
         Self {
             host,
@@ -103,7 +103,7 @@ impl ServerBuilder {
         // then drop the listener so the port is released and available for the Apache Flight
         // server to bind to.
         let port = {
-            let tcp_listner = TcpListener::bind(format!("{}:0", HOST)).unwrap();
+            let tcp_listner = TcpListener::bind(format!("{HOST}:0")).unwrap();
             tcp_listner.local_addr().unwrap().port()
         };
 
@@ -129,7 +129,7 @@ impl ServerBuilder {
             async move {
                 if let Err(err) = grpc::serve(store, db, hooks, opts, Some(shutdown.clone())).await
                 {
-                    panic!("flight server error: {}", err);
+                    panic!("flight server error: {err}");
                 }
                 println!("server stopped");
 
@@ -179,7 +179,7 @@ impl Server {
         self.shutdown.shutdown();
 
         if let Err(e) = self.server_join_handle.await {
-            println!("Flight server failed: {}", e)
+            println!("Flight server failed: {e}")
         }
     }
 
@@ -318,9 +318,9 @@ impl ClientBuilder {
 
         let channel = channel.connect().await.unwrap_or_else(|e| {
             if let Some(e) = std::error::Error::source(&e) {
-                panic!("Unable to connect to `{}`: {}", url, e)
+                panic!("Unable to connect to `{url}`: {e}")
             } else {
-                panic!("Unable to connect to `{}`: {}", url, e);
+                panic!("Unable to connect to `{url}`: {e}");
             }
         });
 
