@@ -683,9 +683,236 @@ pub async fn setup_topic_with_notifications(
 
 #[cfg(test)]
 mod tests {
+    use arrow_flight::flight_service_server::{FlightService, FlightServiceServer};
+    use arrow_flight::{
+        Criteria, Empty, HandshakeRequest, HandshakeResponse, PollInfo, SchemaResult,
+    };
+    use futures::stream::BoxStream;
     use futures::{FutureExt, stream};
+    use mosaicod_ext::arrow::testing::{dummy_batch, dummy_binary_batch};
+    use tonic::transport::Server;
+    use tonic::transport::server::TcpIncoming;
+    use tonic::{Request, Response, Status};
 
     use super::*;
+    use crate::common::{ClientBuilder, HOST};
+
+    /// The answer of a request to [`Uploads`].
+    type Answer<T> = Result<Response<T>, Status>;
+
+    /// A stream of messages a Flight server answers with.
+    type Messages<T> = BoxStream<'static, Result<T, Status>>;
+
+    /// A Flight server that reads an upload to its end and then answers with `answer`, one
+    /// message or error after the other. Every other request is unimplemented.
+    struct Uploads {
+        answer: Vec<Result<PutResult, Status>>,
+    }
+
+    #[tonic::async_trait]
+    impl FlightService for Uploads {
+        type HandshakeStream = Messages<HandshakeResponse>;
+        type ListFlightsStream = Messages<FlightInfo>;
+        type DoGetStream = Messages<FlightData>;
+        type DoPutStream = Messages<PutResult>;
+        type DoActionStream = Messages<arrow_flight::Result>;
+        type ListActionsStream = Messages<arrow_flight::ActionType>;
+        type DoExchangeStream = Messages<FlightData>;
+
+        async fn do_put(
+            &self,
+            request: Request<Streaming<FlightData>>,
+        ) -> Answer<Messages<PutResult>> {
+            let mut upload = request.into_inner();
+            while upload.message().await?.is_some() {}
+
+            Ok(Response::new(stream::iter(self.answer.clone()).boxed()))
+        }
+
+        async fn handshake(
+            &self,
+            _: Request<Streaming<HandshakeRequest>>,
+        ) -> Answer<Messages<HandshakeResponse>> {
+            Err(Status::unimplemented("handshake"))
+        }
+
+        async fn list_flights(&self, _: Request<Criteria>) -> Answer<Messages<FlightInfo>> {
+            Err(Status::unimplemented("list_flights"))
+        }
+
+        async fn get_flight_info(&self, _: Request<FlightDescriptor>) -> Answer<FlightInfo> {
+            Err(Status::unimplemented("get_flight_info"))
+        }
+
+        async fn poll_flight_info(&self, _: Request<FlightDescriptor>) -> Answer<PollInfo> {
+            Err(Status::unimplemented("poll_flight_info"))
+        }
+
+        async fn get_schema(&self, _: Request<FlightDescriptor>) -> Answer<SchemaResult> {
+            Err(Status::unimplemented("get_schema"))
+        }
+
+        async fn do_get(&self, _: Request<Ticket>) -> Answer<Messages<FlightData>> {
+            Err(Status::unimplemented("do_get"))
+        }
+
+        async fn do_action(&self, _: Request<Action>) -> Answer<Messages<arrow_flight::Result>> {
+            Err(Status::unimplemented("do_action"))
+        }
+
+        async fn list_actions(
+            &self,
+            _: Request<Empty>,
+        ) -> Answer<Messages<arrow_flight::ActionType>> {
+            Err(Status::unimplemented("list_actions"))
+        }
+
+        async fn do_exchange(
+            &self,
+            _: Request<Streaming<FlightData>>,
+        ) -> Answer<Messages<FlightData>> {
+            Err(Status::unimplemented("do_exchange"))
+        }
+    }
+
+    /// The messages a server sends to return `batches`: their schema, then the batches.
+    async fn flight_data(batches: Vec<RecordBatch>) -> Vec<FlightData> {
+        FlightDataEncoderBuilder::new()
+            .build(stream::iter(batches.into_iter().map(Ok)))
+            .try_collect()
+            .await
+            .unwrap()
+    }
+
+    /// Decodes `messages` as an answer that ends without an error.
+    async fn decode(messages: Vec<FlightData>) -> Result<Vec<RecordBatch>, tonic::Status> {
+        decode_batches(stream::iter(messages.into_iter().map(Ok))).await
+    }
+
+    /// What [`do_put_to_end`] returns for an upload to a server that answers with `answer`.
+    async fn upload_answered_with(
+        answer: Vec<Result<PutResult, Status>>,
+    ) -> Result<Vec<PutResult>, Status> {
+        let incoming = TcpIncoming::bind((HOST, 0).into()).unwrap();
+        let port = incoming.local_addr().unwrap().port();
+        let server = tokio::spawn(
+            Server::builder()
+                .add_service(FlightServiceServer::new(Uploads { answer }))
+                .serve_with_incoming(incoming),
+        );
+        let mut client = ClientBuilder::new(HOST, port).build().await;
+        let batches = vec![dummy_batch(3, 1000, 10, 0, 1)];
+
+        let result =
+            do_put_to_end(&mut client, &types::Uuid::new(), "sequence/topic", batches).await;
+
+        server.abort();
+        result
+    }
+
+    #[tokio::test]
+    async fn do_put_to_end_returns_the_messages_of_the_answer_in_order() {
+        let message = |metadata: &'static str| PutResult {
+            app_metadata: metadata.into(),
+        };
+        let cases = [vec![], vec![message("first"), message("second")]];
+
+        for messages in cases {
+            let answer = messages.iter().cloned().map(Ok).collect();
+
+            let result = upload_answered_with(answer).await;
+
+            assert_eq!(result.unwrap(), messages);
+        }
+    }
+
+    #[tokio::test]
+    async fn do_put_to_end_returns_an_error_that_comes_after_an_answer() {
+        let answer = vec![
+            Ok(PutResult::default()),
+            Err(Status::data_loss("the upload was not stored")),
+        ];
+
+        let status = upload_answered_with(answer).await.unwrap_err();
+
+        assert_eq!(status.code(), tonic::Code::DataLoss);
+    }
+
+    #[tokio::test]
+    async fn decode_batches_returns_the_batches_of_a_well_formed_answer() {
+        let batches = vec![
+            dummy_batch(3, 1000, 10, 0, 1),
+            dummy_batch(2, 1030, 10, 3, 1),
+        ];
+        let messages = flight_data(batches.clone()).await;
+
+        let result = decode(messages).await;
+
+        assert_eq!(result.unwrap(), batches);
+    }
+
+    #[tokio::test]
+    async fn decode_batches_accepts_a_schema_without_batches() {
+        let mut messages = flight_data(vec![dummy_batch(3, 1000, 10, 0, 1)]).await;
+        // The first message of an answer is its schema.
+        messages.truncate(1);
+
+        let result = decode(messages).await;
+
+        assert_eq!(result.unwrap(), vec![]);
+    }
+
+    #[tokio::test]
+    async fn decode_batches_refuses_an_answer_without_a_schema() {
+        let status = decode_batches(stream::empty()).await.unwrap_err();
+
+        assert_eq!(status.code(), tonic::Code::Internal);
+        assert_eq!(status.message(), "the server returned no schema");
+    }
+
+    #[tokio::test]
+    async fn decode_batches_refuses_a_second_schema_after_the_batches() {
+        let first = flight_data(vec![dummy_batch(3, 1000, 10, 0, 1)]).await;
+        let other = flight_data(vec![dummy_binary_batch(1, 1030, 10, 1, 4)]).await;
+        // Each answer is valid on its own: only the second schema can be refused.
+        for valid in [&first, &other] {
+            assert!(decode(valid.clone()).await.is_ok());
+        }
+        let mut messages = first;
+        // The first message of an answer is its schema.
+        messages.push(other[0].clone());
+
+        let status = decode(messages).await.unwrap_err();
+
+        assert_eq!(status.code(), tonic::Code::Internal);
+    }
+
+    #[tokio::test]
+    async fn decode_batches_refuses_a_message_that_is_cut_short_after_the_batches() {
+        let mut messages = flight_data(vec![dummy_batch(3, 1000, 10, 0, 1)]).await;
+        // The last message of an answer is a batch: half of its header can't be decoded.
+        let mut cut_short = messages.last().unwrap().clone();
+        cut_short.data_header = cut_short
+            .data_header
+            .slice(..cut_short.data_header.len() / 2);
+        messages.push(cut_short);
+
+        let status = decode(messages).await.unwrap_err();
+
+        assert_eq!(status.code(), tonic::Code::Internal);
+    }
+
+    #[tokio::test]
+    async fn decode_batches_returns_an_error_that_comes_after_the_batches() {
+        let messages = flight_data(vec![dummy_batch(3, 1000, 10, 0, 1)]).await;
+        let answer = stream::iter(messages.into_iter().map(Ok)).chain(stream::iter([Err(
+            tonic::Status::data_loss("the rest of the topic can't be read"),
+        )]));
+
+        let status = decode_batches(answer).await.unwrap_err();
+
+        assert_eq!(status.code(), tonic::Code::DataLoss);
+    }
 
     #[tokio::test]
     async fn decode_server_info_accepts_exactly_one_valid_message() {

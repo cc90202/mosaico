@@ -18,9 +18,12 @@ clap = { workspace = true }
 mimalloc = { workspace = true }
 
 [dev-dependencies]
+arrow = { workspace = true }
 mosaicod-db = { workspace = true, features = ["testing"] }
+mosaicod-ext = { workspace = true, features = ["testing"] }
 mosaicod-store = { workspace = true, features = ["testing"] }
 sqlx = { workspace = true }
 tests = { workspace = true }
 tokio = { workspace = true, features = ["macros", "net", "time"] }
+tonic = { workspace = true }
 url = { workspace = true }

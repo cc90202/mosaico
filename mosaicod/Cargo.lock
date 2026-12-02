@@ -2668,6 +2668,7 @@ dependencies = [
 name = "mosaicod"
 version = "0.10.0"
 dependencies = [
+ "arrow",
  "clap",
  "mimalloc",
  "mosaicod-build",
@@ -2675,10 +2676,12 @@ dependencies = [
  "mosaicod-config",
  "mosaicod-core",
  "mosaicod-db",
+ "mosaicod-ext",
  "mosaicod-store",
  "sqlx",
  "tests",
  "tokio",
+ "tonic",
  "url",
 ]
 
