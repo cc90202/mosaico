@@ -5,4 +5,6 @@
 //! the rest of the test suite.
 
 mod daemon;
+#[expect(dead_code, reason = "the daemon harness does not use it yet")]
+mod env;
 mod startup;

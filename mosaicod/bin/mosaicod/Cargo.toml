@@ -16,3 +16,11 @@ mosaicod-core = { workspace = true }
 clap = { workspace = true }
 
 mimalloc = { workspace = true }
+
+[dev-dependencies]
+mosaicod-db = { workspace = true, features = ["testing"] }
+mosaicod-store = { workspace = true, features = ["testing"] }
+sqlx = { workspace = true }
+tests = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "time"] }
+url = { workspace = true }

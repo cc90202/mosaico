@@ -33,6 +33,7 @@ mosaicod-proto = { path = "crates/mosaicod-proto" }
 mosaicod-store = { path = "crates/mosaicod-store" }
 mosaicod-task = { path = "crates/mosaicod-task" }
 mosaicod-usage = { path = "crates/mosaicod-usage" }
+tests = { path = "tests", default-features = false }
 
 # Arrow stack dependencies
 arrow = { version = "60.2.0", default-features = false, features = ["prettyprint", "ipc_compression"] }

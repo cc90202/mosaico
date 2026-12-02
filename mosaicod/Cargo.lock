@@ -2674,6 +2674,12 @@ dependencies = [
  "mosaicod-commands",
  "mosaicod-config",
  "mosaicod-core",
+ "mosaicod-db",
+ "mosaicod-store",
+ "sqlx",
+ "tests",
+ "tokio",
+ "url",
 ]
 
 [[package]]
