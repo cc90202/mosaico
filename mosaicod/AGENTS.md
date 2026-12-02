@@ -76,6 +76,7 @@ Don't put logic in the gRPC crates that belongs in the facade, and inject depend
 
 - Unit tests: `#[cfg(test)] mod tests` at the bottom of the source file. Use `#[sqlx::test(migrator = "...::testing::MIGRATOR")]` when a database is needed, `#[tokio::test]` otherwise.
 - Integration tests: `tests/tests/*.rs`, using the helpers in `tests/src/` (`common::ServerBuilder`, `ClientBuilder`, `actions`).
+- Black-box tests: `bin/mosaicod/tests/black_box/`. They run the real `mosaicod` binary, are part of `cargo test` and need the test Postgres.
 - Test helpers in library crates sit behind `#[cfg(any(test, feature = "testing"))]`.
 - Config is a process-wide `OnceLock`: in tests use `mosaicod_config::testing::load()`.
 

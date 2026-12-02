@@ -177,3 +177,20 @@ fn server(args: Server, json_format: bool) -> Result<()> {
 
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_report_is_the_banner_unless_the_format_is_json() {
+        assert_eq!(StartupReport::of(false, 6726), StartupReport::Banner);
+        assert_eq!(StartupReport::of(false, 0), StartupReport::Banner);
+    }
+
+    #[test]
+    fn startup_report_in_json_is_the_listening_record_only_for_port_zero() {
+        assert_eq!(StartupReport::of(true, 0), StartupReport::ListeningRecord);
+        assert_eq!(StartupReport::of(true, 6726), StartupReport::Nothing);
+    }
+}

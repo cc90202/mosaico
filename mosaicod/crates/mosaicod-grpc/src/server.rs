@@ -379,6 +379,7 @@ fn serve_result(
 
 #[cfg(test)]
 mod tests {
+    use std::net::TcpListener;
     use std::sync::mpsc;
     use std::thread;
     use std::time::Duration as StdDuration;
@@ -387,14 +388,39 @@ mod tests {
 
     use super::*;
 
-    /// If the flight service fails on its very first attempt to start (e.g. because of an
-    /// invalid bind address), `start_and_wait` must still join both the flight and the cleanup
-    /// background tasks instead of hanging forever waiting on a shutdown signal that never
-    /// comes.
-    #[sqlx::test(migrator = "db::testing::MIGRATOR")]
-    async fn test_start_and_wait_joins_all_tasks_on_first_failure(
-        pool: sqlx::Pool<db::DatabaseType>,
-    ) {
+    /// How long a test waits for the server thread before failing.
+    const TIMEOUT: StdDuration = StdDuration::from_secs(60);
+
+    /// A server running `start_and_wait` on its own thread and Tokio runtime.
+    struct SpawnedServer {
+        shutdown: grpc_common::ShutdownNotifier,
+        result: mpsc::Receiver<std::result::Result<(), String>>,
+        thread: thread::JoinHandle<()>,
+    }
+
+    impl SpawnedServer {
+        /// Waits for `start_and_wait` to return and gives back its result.
+        fn join(self) -> std::result::Result<(), String> {
+            let result = self.result.recv_timeout(TIMEOUT).expect(
+                "start_and_wait() did not return within the timeout: a background task \
+                 likely never stopped",
+            );
+            self.thread.join().expect("start_and_wait thread panicked");
+            result
+        }
+    }
+
+    /// Starts a server with `options` on a dedicated thread.
+    ///
+    /// `start_and_wait` needs a runtime of its own, and `rt.block_on` can't be called from
+    /// within the ambient `#[sqlx::test]` runtime, hence the thread. `pool`'s connections are
+    /// tied to the ambient runtime's reactor, so a fresh pool is opened from within the new
+    /// runtime with the same connect options.
+    fn spawn_server(
+        pool: &sqlx::Pool<db::DatabaseType>,
+        options: Options,
+        on_start: impl FnOnce(SocketAddr) -> Result<()> + Send + 'static,
+    ) -> SpawnedServer {
         // `start_and_wait` reads `default::params()` internally, so it must be initialized first.
         mosaicod_config::testing::load();
 
@@ -406,18 +432,11 @@ mod tests {
             .build()
             .expect("failed to build tokio runtime");
 
-        // The instance registration below runs on `rt`, and so do `start_and_wait`'s queries.
-        // `pool`, however, was established under the ambient `#[sqlx::test]` runtime: a
-        // `sqlx::Pool`'s already-open connections are tied to the reactor of whichever runtime
-        // was driving them when they were opened, and can't be safely reused from a different
-        // runtime. So a fresh pool, opened from within `rt` itself (from the dedicated thread
-        // below, since `rt.block_on` can't be called from within the ambient test runtime), is
-        // required here.
         let connect_options = pool.connect_options();
+        let (shutdown_tx, shutdown_rx) = mpsc::channel();
+        let (result_tx, result_rx) = mpsc::channel();
 
-        let (tx, rx) = mpsc::channel();
-
-        let handle = thread::spawn(move || {
+        let thread = thread::spawn(move || {
             let test_db = rt.block_on(async {
                 let fresh_pool = sqlx::postgres::PgPoolOptions::new()
                     .connect_with((*connect_options).clone())
@@ -438,32 +457,260 @@ mod tests {
                 .expect("failed to register the instance")
                 .instance_id;
 
-            // "123.123.123.123" is a valid IP address, but no interface has this IP associated.
-            // So binding the listening socket fails immediately.
-            let mut server = Server::new(
-                "123.123.123.123".parse().unwrap(),
-                0,
-                (*test_store).clone(),
-                (*test_db).clone(),
-            );
+            let mut server = Server {
+                shutdown: grpc_common::ShutdownNotifier::default(),
+                options,
+                store: (*test_store).clone(),
+                db: (*test_db).clone(),
+            };
 
-            let result = server.start_and_wait(&rt, instance_id, |_| Ok(()));
-            // The receiver may already be gone if the test failed on the timeout below.
-            let _ = tx.send(result.is_err());
+            shutdown_tx
+                .send(server.shutdown.clone())
+                .expect("the test stopped waiting for the server");
+
+            let result = server
+                .start_and_wait(&rt, instance_id, on_start)
+                .map_err(|e| e.to_string());
+            // The receiver may already be gone if the test failed on a timeout.
+            result_tx.send(result).ok();
         });
 
-        let completed = rx.recv_timeout(StdDuration::from_secs(60));
+        let shutdown = shutdown_rx
+            .recv_timeout(TIMEOUT)
+            .expect("the server thread did not create the server");
 
+        SpawnedServer {
+            shutdown,
+            result: result_rx,
+            thread,
+        }
+    }
+
+    fn localhost() -> IpAddr {
+        IpAddr::from([127, 0, 0, 1])
+    }
+
+    /// A port that is already in use fails the start with an error that names the address,
+    /// and the startup callback never runs.
+    #[sqlx::test(migrator = "db::testing::MIGRATOR")]
+    async fn test_start_and_wait_fails_when_the_port_is_in_use(pool: sqlx::Pool<db::DatabaseType>) {
+        let busy = TcpListener::bind((localhost(), 0)).expect("failed to occupy a port");
+        let busy_addr = busy.local_addr().unwrap();
+
+        let (started_tx, started_rx) = mpsc::channel();
+        let options = Options::new(busy_addr.ip(), busy_addr.port());
+
+        let result = spawn_server(&pool, options, move |addr| {
+            started_tx.send(addr).ok();
+            Ok(())
+        })
+        .join();
+
+        let err = result.expect_err("start_and_wait() should fail on a port in use");
         assert!(
-            completed.is_ok(),
-            "start_and_wait() did not return within the timeout: the cleanup background task \
-             likely never joined after the flight server failed on its first attempt to start"
+            err.contains(&format!("cannot listen on {busy_addr}")),
+            "the error should name the address, got: {err}"
         );
         assert!(
-            completed.unwrap(),
-            "start_and_wait() should return an error when the flight server fails to start"
+            started_rx.try_recv().is_err(),
+            "on_start must not run when the port could not be bound"
+        );
+    }
+
+    /// With port `0` the operating system picks the port: `on_start` receives the bound
+    /// address, the server is listening on it, and a shutdown ends the server with success.
+    #[sqlx::test(migrator = "db::testing::MIGRATOR")]
+    async fn test_start_and_wait_reports_the_bound_port(pool: sqlx::Pool<db::DatabaseType>) {
+        let (started_tx, started_rx) = mpsc::channel();
+
+        let server = spawn_server(&pool, Options::new(localhost(), 0), move |addr| {
+            started_tx.send(addr).ok();
+            Ok(())
+        });
+
+        let addr = started_rx
+            .recv_timeout(TIMEOUT)
+            .expect("on_start was not called");
+        assert_eq!(addr.ip(), localhost());
+        assert_ne!(
+            addr.port(),
+            0,
+            "on_start should receive the port actually bound"
         );
 
-        handle.join().expect("start_and_wait thread panicked");
+        std::net::TcpStream::connect(addr)
+            .expect("the server should be listening on the reported address");
+
+        server.shutdown.shutdown();
+        assert_eq!(server.join(), Ok(()));
+    }
+
+    /// If the TLS identity can't be read, which is found out after the socket was bound,
+    /// `start_and_wait` stops the background tasks and returns the error, so the process
+    /// doesn't exit with success. A TLS identity that can't be loaded is reported as a
+    /// configuration error. The startup callback never runs, since the server was never
+    /// ready to serve.
+    #[sqlx::test(migrator = "db::testing::MIGRATOR")]
+    async fn test_start_and_wait_returns_the_error_when_the_tls_identity_cannot_be_read(
+        pool: sqlx::Pool<db::DatabaseType>,
+    ) {
+        let mut options = Options::new(localhost(), 0);
+        options.tls(TlsConfig {
+            certificate_file: "/nonexistent/cert.pem".into(),
+            private_key_file: "/nonexistent/key.pem".into(),
+        });
+
+        let (started_tx, started_rx) = mpsc::channel();
+
+        let result = spawn_server(&pool, options, move |addr| {
+            started_tx.send(addr).ok();
+            Ok(())
+        })
+        .join();
+
+        let err =
+            result.expect_err("start_and_wait() should fail when the TLS identity can't be read");
+        assert!(
+            err.starts_with("Invalid configuration: ")
+                && err.contains("Unable to read certificate"),
+            "the error should say which setting is wrong and why, got: {err}"
+        );
+        assert!(
+            started_rx.try_recv().is_err(),
+            "on_start must not run when the server never got ready to serve"
+        );
+    }
+
+    /// A TLS identity that can be read but not parsed fails the start with its cause, and not
+    /// only with the kind of error that tonic displays.
+    #[sqlx::test(migrator = "db::testing::MIGRATOR")]
+    async fn test_start_and_wait_reports_the_cause_of_an_invalid_tls_identity(
+        pool: sqlx::Pool<db::DatabaseType>,
+    ) {
+        // A file that can be read and holds no PEM section.
+        let not_pem = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+
+        let mut options = Options::new(localhost(), 0);
+        options.tls(TlsConfig {
+            certificate_file: not_pem.into(),
+            private_key_file: not_pem.into(),
+        });
+
+        let result = spawn_server(&pool, options, |_| Ok(())).join();
+
+        let err = result.expect_err("start_and_wait() should fail on an invalid TLS identity");
+        assert!(
+            err.contains("transport error: Error parsing TLS private key"),
+            "the error should say that the private key can't be parsed, got: {err}"
+        );
+    }
+
+    /// If the startup callback fails, `start_and_wait` stops the server and returns the
+    /// callback's error.
+    #[sqlx::test(migrator = "db::testing::MIGRATOR")]
+    async fn test_start_and_wait_stops_when_the_startup_callback_fails(
+        pool: sqlx::Pool<db::DatabaseType>,
+    ) {
+        let result = spawn_server(&pool, Options::new(localhost(), 0), |_| {
+            Err(Error::internal(Some("cannot report the address".to_owned())).into())
+        })
+        .join();
+
+        let err = result.expect_err("start_and_wait() should return the callback's error");
+        assert!(
+            err.contains("cannot report the address"),
+            "the error should be the one of the callback, got: {err}"
+        );
+    }
+
+    /// An error of the gRPC server is the result of the run when the startup callback
+    /// succeeded.
+    #[test]
+    fn test_run_result_returns_the_error_of_the_grpc_server() {
+        let served = Err(Error::internal(Some("serving failed".to_owned())));
+
+        let err = run_result(Ok(()), served).expect_err("a failed server should be an error");
+
+        assert!(
+            err.to_string().contains("serving failed"),
+            "the error should be the one of the gRPC server, got: {err}"
+        );
+    }
+
+    /// When both the startup callback and the gRPC server failed, the error of the callback
+    /// is the result of the run.
+    #[test]
+    fn test_run_result_returns_the_error_of_the_startup_callback_first() {
+        let reported = Err(Error::internal(Some("cannot report the address".to_owned())).into());
+        let served = Err(Error::internal(Some("serving failed".to_owned())));
+
+        let err = run_result(reported, served).expect_err("a failed callback should be an error");
+
+        assert!(
+            err.to_string().contains("cannot report the address"),
+            "the error should be the one of the callback, got: {err}"
+        );
+    }
+
+    /// A failure of the serving, which tonic only displays the kind of, becomes an internal
+    /// error that holds its cause.
+    #[test]
+    fn test_serve_result_reports_the_cause_of_a_transport_error() {
+        // A file that can be read and holds no PEM section makes a transport error.
+        let not_pem = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        let config =
+            ext::tonic::load_tls_config(not_pem, not_pem).expect("the file should be readable");
+        let transport_err = TonicServer::builder()
+            .tls_config(config)
+            .expect_err("an invalid TLS identity should be a transport error");
+
+        let err = serve_result(Err(transport_err)).expect_err("a failed serving is an error");
+
+        let err = Error::from(err).to_string();
+        assert!(
+            err.starts_with("Internal error: transport error: "),
+            "the error should be internal and hold the cause, got: {err}"
+        );
+        assert!(serve_result(Ok(())).is_ok());
+    }
+
+    /// A panic of the gRPC server task is turned into an error.
+    #[test]
+    fn test_task_result_reports_a_panicked_task() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("failed to build tokio runtime");
+
+        let joined = rt.block_on(rt.spawn(async { panic!("the task panics") }));
+
+        let err = task_result(joined).expect_err("a panicked task should be an error");
+        assert!(
+            err.to_string().contains("grpc server task failed"),
+            "the error should say that the task failed, got: {err}"
+        );
+    }
+
+    /// An error that only displays its kind is reported with its chain of sources, so the
+    /// cause is not lost.
+    #[test]
+    fn test_error_chain_includes_the_sources() {
+        #[derive(Debug)]
+        struct Outer(std::io::Error);
+
+        impl std::fmt::Display for Outer {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "transport error")
+            }
+        }
+
+        impl std::error::Error for Outer {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+
+        let err = Outer(std::io::Error::other("invalid private key"));
+
+        assert_eq!(error_chain(&err), "transport error: invalid private key");
     }
 }

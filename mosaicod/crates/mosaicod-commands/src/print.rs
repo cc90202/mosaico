@@ -405,3 +405,177 @@ pub fn print_cleanup_status(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An output that can't be written to.
+    struct Full;
+
+    impl Write for Full {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::StorageFull.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn interfaces() -> Vec<IpAddr> {
+        vec![
+            "127.0.0.1".parse().unwrap(),
+            "::1".parse().unwrap(),
+            "192.168.1.7".parse().unwrap(),
+            "fe80::1".parse().unwrap(),
+            "2001:db8::7".parse().unwrap(),
+        ]
+    }
+
+    fn db_config() -> db::Config {
+        db::Config {
+            db_url: "postgresql://127.0.0.1:5432/mosaico".parse().unwrap(),
+            user: "user".to_owned(),
+            password: "password".to_owned(),
+            max_connections: 1,
+        }
+    }
+
+    #[test]
+    fn banner_addrs_shows_an_ipv6_loopback_address_as_a_socket_address() {
+        let addr: SocketAddr = "[::1]:42527".parse().unwrap();
+
+        let shown = banner_addrs(addr, interfaces());
+
+        assert_eq!(shown, [(AddrKind::Local, "[::1]:42527".to_owned())]);
+        assert_eq!(shown[0].1.parse(), Ok(addr));
+    }
+
+    #[test]
+    fn banner_addrs_shows_only_the_bound_address_for_a_specific_host() {
+        let addr: SocketAddr = "192.168.1.7:6726".parse().unwrap();
+
+        assert_eq!(
+            banner_addrs(addr, interfaces()),
+            [(AddrKind::Network, "192.168.1.7:6726".to_owned())]
+        );
+    }
+
+    #[test]
+    fn banner_addrs_shows_the_wildcard_address_before_the_interfaces() {
+        let addr: SocketAddr = "0.0.0.0:6726".parse().unwrap();
+
+        assert_eq!(
+            banner_addrs(addr, interfaces()),
+            [
+                (AddrKind::Network, "0.0.0.0:6726".to_owned()),
+                (AddrKind::Local, "127.0.0.1:6726".to_owned()),
+                (AddrKind::Network, "192.168.1.7:6726".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn banner_addrs_shows_the_ipv6_interfaces_for_the_ipv6_wildcard_address() {
+        let addr: SocketAddr = "[::]:6726".parse().unwrap();
+
+        let shown = banner_addrs(addr, interfaces());
+
+        assert_eq!(
+            shown,
+            [
+                (AddrKind::Network, "[::]:6726".to_owned()),
+                (AddrKind::Local, "[::1]:6726".to_owned()),
+                (AddrKind::Network, "[2001:db8::7]:6726".to_owned()),
+            ]
+        );
+        for (_, shown_addr) in shown {
+            assert!(
+                shown_addr.parse::<SocketAddr>().is_ok(),
+                "{shown_addr} should be a socket address"
+            );
+        }
+    }
+
+    #[test]
+    fn startup_info_writes_the_banner_with_the_bound_address() {
+        let addr: SocketAddr = "127.0.0.1:42527".parse().unwrap();
+        let mut out = Vec::new();
+
+        startup_info(
+            &mut out,
+            addr,
+            "store",
+            &db_config(),
+            "1.2.3",
+            &Instant::now(),
+        )
+        .unwrap();
+
+        let banner = String::from_utf8(out).unwrap();
+        assert!(
+            banner
+                .lines()
+                .any(|line| line.contains("Local") && line.contains("127.0.0.1:42527")),
+            "the banner should show the bound address, got: {banner}"
+        );
+        assert!(
+            banner.contains("Press Ctrl+C to stop."),
+            "the banner should be complete, got: {banner}"
+        );
+    }
+
+    #[test]
+    fn startup_info_returns_the_error_of_a_failed_write() {
+        let addr: SocketAddr = "127.0.0.1:42527".parse().unwrap();
+
+        let err = startup_info(
+            &mut Full,
+            addr,
+            "store",
+            &db_config(),
+            "1.2.3",
+            &Instant::now(),
+        )
+        .unwrap_err();
+
+        assert_eq!(err.kind(), std::io::ErrorKind::StorageFull);
+    }
+
+    #[test]
+    fn startup_json_writes_one_record_with_the_keys_of_a_log_record() {
+        let addr: SocketAddr = "127.0.0.1:42527".parse().unwrap();
+        let mut out = Vec::new();
+
+        startup_json(&mut out, addr).unwrap();
+
+        let out = String::from_utf8(out).unwrap();
+        let record = out.strip_suffix('\n').unwrap();
+        assert!(
+            record.starts_with('{') && record.ends_with('}') && !record.contains('\n'),
+            "the output should be one JSON record on one line, got: {out}"
+        );
+        let (_, rest) = record.split_once(r#""timestamp":""#).unwrap();
+        let timestamp = rest.split('"').next().unwrap();
+        assert!(
+            chrono::DateTime::parse_from_rfc3339(timestamp).is_ok(),
+            "the timestamp should be an RFC 3339 date, got: {timestamp}"
+        );
+        assert_eq!(
+            record,
+            format!(
+                r#"{{"timestamp":"{timestamp}","level":"INFO","fields":{{"message":"listening","address":"127.0.0.1:42527"}},"target":"mosaicod_commands::print"}}"#
+            )
+        );
+    }
+
+    #[test]
+    fn startup_json_returns_the_error_of_a_failed_write() {
+        let addr: SocketAddr = "127.0.0.1:42527".parse().unwrap();
+
+        let err = startup_json(&mut Full, addr).unwrap_err();
+
+        assert_eq!(err.kind(), std::io::ErrorKind::StorageFull);
+    }
+}
