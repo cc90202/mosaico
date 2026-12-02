@@ -1,9 +1,8 @@
 use arrow::array::RecordBatch;
 use arrow_flight::Ticket;
-use arrow_flight::decode::DecodedPayload;
 use arrow_flight::decode::FlightRecordBatchStream;
 use arrow_flight::encode::FlightDataEncoderBuilder;
-use arrow_flight::{Action, FlightDescriptor, FlightInfo, PutResult};
+use arrow_flight::{Action, FlightData, FlightDescriptor, FlightInfo, PutResult};
 use futures::Stream;
 use futures::StreamExt;
 use futures::TryStreamExt;
@@ -260,6 +259,21 @@ pub async fn do_put(
     client.do_put(flight_data_stream).await
 }
 
+/// Uploads `batches` to a topic like [`do_put`], then reads the answer to the end, so that an
+/// error the server reports after it accepted the request is returned too.
+pub async fn do_put_to_end(
+    client: &mut Client,
+    topic_uuid: &types::Uuid,
+    topic_name: &str,
+    batches: Vec<RecordBatch>,
+) -> Result<Vec<PutResult>, tonic::Status> {
+    do_put(client, topic_uuid, topic_name, batches, false)
+        .await?
+        .into_inner()
+        .try_collect()
+        .await
+}
+
 pub async fn do_get(
     client: &mut Client,
     topic_name: &str,
@@ -283,18 +297,24 @@ pub async fn do_get_with_ticket(
 ) -> Result<Vec<RecordBatch>, tonic::Status> {
     let stream = client.do_get(ticket).await?.into_inner();
 
-    let record_batch_stream =
-        FlightRecordBatchStream::new_from_flight_data(stream.map_err(|e| e.into()));
+    decode_batches(stream).await
+}
 
-    let mut decoder = record_batch_stream.into_inner();
+/// Decodes the answer of `do_get`: `stream` is read to its end and must hold one schema,
+/// followed by the record batches that have it, which may be none. An answer without a
+/// schema is an internal error, like a second schema or any message that can't be decoded.
+async fn decode_batches(
+    stream: impl Stream<Item = Result<FlightData, tonic::Status>> + Send + 'static,
+) -> Result<Vec<RecordBatch>, tonic::Status> {
+    let mut answer = FlightRecordBatchStream::new_from_flight_data(stream.map_err(Into::into));
+    let batches = answer
+        .by_ref()
+        .map_err(tonic::Status::from)
+        .try_collect()
+        .await?;
 
-    let mut batches: Vec<RecordBatch> = vec![];
-
-    while let Some(result) = decoder.next().await {
-        let decoded = result?;
-        if let DecodedPayload::RecordBatch(batch) = decoded.payload {
-            batches.push(batch);
-        }
+    if answer.schema().is_none() {
+        return Err(tonic::Status::internal("the server returned no schema"));
     }
 
     Ok(batches)
