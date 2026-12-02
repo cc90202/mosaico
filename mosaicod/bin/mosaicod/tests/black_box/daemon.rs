@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use ::tests::actions;
 use ::tests::common::{Client, ClientBuilder};
+use sqlx::PgPool;
 use tokio::task::{JoinError, JoinHandle};
 
 use crate::env::{self, TestEnv};
@@ -42,6 +43,9 @@ const PASSWORD_VAR: &str = "MOSAICOD_DB_PASSWORD";
 /// The variable of the test process that holds the path of a file with the database
 /// password, for a developer who doesn't set [`PASSWORD_VAR`].
 const PASSWORD_FILE_VAR: &str = "MOSAICOD_DB_PASSWORD_FILE";
+
+/// Tells whether the process `$1` is registered as a running instance of the daemon.
+const IS_REGISTERED: &str = "SELECT EXISTS (SELECT FROM instance_registry_t WHERE pid = $1)";
 
 /// An empty configuration file, so the daemon doesn't look for the developer's one.
 const EMPTY_CONFIG_FILE: &str = "/dev/null";
@@ -395,6 +399,22 @@ impl<'env> Daemon<'env> {
             Some(status) => Err(StopError::Exited(status)),
         }
     }
+
+    /// Whether the daemon's process is registered as a running instance in the database of
+    /// its test environment, which `pool` connects to. A daemon registers itself when it
+    /// starts and removes itself when it stops.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the database can't be read.
+    pub async fn is_registered(&self, pool: &PgPool) -> bool {
+        let pid = i32::try_from(self.pid()).expect("a process identifier fits in an `i32`");
+        sqlx::query_scalar(IS_REGISTERED)
+            .bind(pid)
+            .fetch_one(pool)
+            .await
+            .expect("failed to read the registry of the running instances")
+    }
 }
 
 impl Drop for Daemon<'_> {
@@ -560,6 +580,7 @@ mod tests {
     use std::collections::HashMap;
     use std::ffi::OsStr;
     use std::net::TcpListener;
+    use std::os::unix::process::ExitStatusExt;
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::path::Path;
 
@@ -569,6 +590,20 @@ mod tests {
 
     use super::*;
 
+    /// What a script that stands in for the daemon prints when it is ready for `SIGTERM`.
+    const READY: &str = "ready";
+
+    /// The number of the `SIGTERM` signal.
+    const SIGTERM: i32 = 15;
+
+    /// The commands of a script that keep it running, and reacting to the signals it traps,
+    /// until it is stopped.
+    const RUN: &str = "while :; do sleep 0.05; done";
+
+    /// The commands of a script that keep it running, with nothing set for the signals,
+    /// until it is stopped.
+    const SLEEP: &str = "exec sleep 600";
+
     /// A test environment that doesn't depend on the variables of the test process.
     fn test_env() -> TestEnv {
         TestEnv::on_server(
@@ -576,6 +611,248 @@ mod tests {
             |_| None,
             PgConnectOptions::new().database("db"),
         )
+    }
+
+    /// Runs a shell script in place of the daemon: the script runs the commands of `setup`,
+    /// where it sets how it reacts to `SIGTERM`, prints [`READY`], then runs the commands of
+    /// `then`. Returns the script once it printed [`READY`].
+    ///
+    /// # Panics
+    ///
+    /// Panics, with the script's output, if the script exits before it printed [`READY`], or
+    /// if the timeout expires first.
+    async fn stand_in(setup: &str, then: &str) -> Daemon<'static> {
+        stand_in_by(setup, then, Instant::now() + TIMEOUT).await
+    }
+
+    /// Like [`stand_in`], waiting until `deadline` instead of for the timeout.
+    async fn stand_in_by(setup: &str, then: &str, deadline: Instant) -> Daemon<'static> {
+        let name = format!(
+            "stand-in-{random}",
+            random = mosaicod_core::random::alphabetic(10)
+        );
+        let mut command = Command::new("sh");
+        command.args(["-c", &format!("{setup}\necho {READY}\n{then}")]);
+        let mut daemon = Daemon::spawn(&name, &mut command);
+
+        loop {
+            // The exit is looked at before the output: the output of a script that was seen
+            // to exit is complete.
+            let exited = daemon.child.try_wait().unwrap();
+            if daemon.stdout().contains(READY) {
+                return daemon;
+            }
+            if let Some(status) = exited {
+                panic!(
+                    "the script exited with {status} before it was ready:\n{log}",
+                    log = daemon.log()
+                );
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the script did not start in time:\n{log}",
+                log = daemon.log()
+            );
+            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+    }
+
+    /// The message of the panic that `task` ends with.
+    async fn panic_message<T: Send + 'static>(
+        task: impl Future<Output = T> + Send + 'static,
+    ) -> String {
+        let Err(error) = tokio::spawn(task).await else {
+            panic!("the task should panic");
+        };
+        let panic = error.into_panic();
+        panic
+            .downcast_ref::<String>()
+            .expect("the panic should have a formatted message")
+            .clone()
+    }
+
+    /// A script that exits before it is ready, as one with a mistake does, is reported at
+    /// once with its exit status and its output, instead of waiting for the timeout.
+    #[tokio::test]
+    async fn stand_in_reports_a_script_that_exits_before_it_is_ready() {
+        let message = panic_message(stand_in("echo broken >&2; exit 3", "")).await;
+
+        assert!(
+            message.starts_with("the script exited with exit status: 3 before it was ready:")
+                && message.ends_with("\nbroken\n"),
+            "unexpected panic: {message}"
+        );
+    }
+
+    /// A script that is not ready by the deadline, here one that never is, is reported with
+    /// its output instead of being waited for without end.
+    #[tokio::test]
+    async fn stand_in_by_reports_a_script_that_is_not_ready_by_the_deadline() {
+        let deadline = Instant::now() + Duration::from_millis(300);
+
+        let message = panic_message(stand_in_by(
+            "echo waiting >&2; exec sleep 600",
+            "",
+            deadline,
+        ))
+        .await;
+
+        assert_eq!(message, "the script did not start in time:\nwaiting\n");
+    }
+
+    /// A process that ignores `SIGTERM` is reported as one that did not exit in time, and is
+    /// not killed by the stop: only dropping the daemon kills it.
+    #[tokio::test]
+    async fn try_stop_by_reports_a_daemon_that_is_still_running_at_the_deadline() {
+        let mut daemon = stand_in("trap '' TERM", SLEEP).await;
+
+        let result = daemon
+            .try_stop_by(Instant::now() + Duration::from_millis(300))
+            .await;
+
+        assert_eq!(result, Err(StopError::NotExitedInTime));
+        assert_eq!(
+            daemon.child.try_wait().unwrap(),
+            None,
+            "the process should be left running"
+        );
+        assert_eq!(
+            StopError::NotExitedInTime.to_string(),
+            "it was not seen to exit by the deadline"
+        );
+    }
+
+    /// An exit that is seen only after the deadline is not accepted, even with the exit
+    /// code `0`: the daemon had to stop in time.
+    #[tokio::test]
+    async fn exit_by_ignores_an_exit_seen_after_the_deadline() {
+        let mut daemon = stand_in("", "").await;
+        let deadline = Instant::now();
+        let status = exit_by(&mut daemon.child, Instant::now() + TIMEOUT).await;
+        assert_eq!(status.and_then(|status| status.code()), Some(0));
+
+        assert_eq!(exit_by(&mut daemon.child, deadline).await, None);
+    }
+
+    /// A daemon that exited by itself, even with the exit code `0`, was not stopped by the
+    /// signal: the stop reports it, the first time and when it is asked again.
+    #[tokio::test]
+    async fn try_stop_by_reports_a_daemon_that_had_already_exited() {
+        let mut daemon = stand_in("", "").await;
+        let status = exit_by(&mut daemon.child, Instant::now() + TIMEOUT)
+            .await
+            .unwrap();
+        assert_eq!(status.code(), Some(0));
+
+        for _ in 0..2 {
+            let result = daemon.try_stop_by(Instant::now() + TIMEOUT).await;
+
+            assert_eq!(result, Err(StopError::AlreadyExited(status)));
+        }
+        assert_eq!(
+            StopError::AlreadyExited(status).to_string(),
+            format!("it had already exited with {status} before the signal")
+        );
+    }
+
+    /// Only the exit code `0` is a graceful stop: another exit code, and the end by the
+    /// signal itself of a process that doesn't handle it, are reported with the exit status.
+    #[tokio::test]
+    async fn try_stop_by_accepts_only_the_exit_code_0() {
+        let mut graceful = stand_in("trap 'exit 0' TERM", RUN).await;
+        let stopped = graceful.try_stop_by(Instant::now() + TIMEOUT).await;
+        assert_eq!(stopped, Ok(()));
+
+        let mut failing = stand_in("trap 'exit 3' TERM", RUN).await;
+        let stopped = failing.try_stop_by(Instant::now() + TIMEOUT).await;
+        let Err(StopError::Exited(status)) = stopped else {
+            panic!("the exit code 3 should be reported");
+        };
+        assert_eq!(status.code(), Some(3));
+        assert_eq!(
+            StopError::Exited(status).to_string(),
+            format!("it exited with {status}, not with the code 0")
+        );
+
+        let mut signaled = stand_in("", SLEEP).await;
+        let stopped = signaled.try_stop_by(Instant::now() + TIMEOUT).await;
+        let Err(StopError::Exited(status)) = stopped else {
+            panic!("the end by a signal should be reported");
+        };
+        assert_eq!(status.signal(), Some(SIGTERM), "{status}");
+    }
+
+    /// A stop that is not graceful fails the test with the reason and the daemon's output.
+    #[tokio::test]
+    async fn stop_panics_with_the_reason_and_the_output_of_the_daemon() {
+        let mut daemon = stand_in("", SLEEP).await;
+
+        let message = panic_message(async move { daemon.stop().await }).await;
+
+        assert!(
+            message.starts_with("mosaicod did not stop gracefully on SIGTERM: it exited with")
+                && message.ends_with(&format!("\n{READY}\n")),
+            "unexpected panic: {message}"
+        );
+    }
+
+    /// A daemon that ignores `SIGTERM`, which only a forced kill would end, fails the test
+    /// at the deadline, with the reason and the daemon's output.
+    #[tokio::test]
+    async fn stop_by_panics_when_the_daemon_is_still_running_at_the_deadline() {
+        let mut daemon = stand_in("trap '' TERM", SLEEP).await;
+        let deadline = Instant::now() + Duration::from_millis(300);
+
+        let message = panic_message(async move { daemon.stop_by(deadline).await }).await;
+
+        assert_eq!(
+            message,
+            format!(
+                "mosaicod did not stop gracefully on SIGTERM: {reason}\n{READY}\n",
+                reason = StopError::NotExitedInTime
+            )
+        );
+    }
+
+    /// The deadline also covers the command that sends the signal: when it is not over by
+    /// then, the stop reports it instead of waiting for the command.
+    #[tokio::test]
+    async fn try_stop_by_reports_a_signal_that_is_not_sent_by_the_deadline() {
+        let deadline = Instant::now();
+        let mut daemon = stand_in("", SLEEP).await;
+
+        let result = daemon.try_stop_by(deadline).await;
+
+        assert_eq!(result, Err(StopError::NotSignaledInTime));
+        assert_eq!(
+            StopError::NotSignaledInTime.to_string(),
+            "the signal could not be sent by the deadline"
+        );
+    }
+
+    /// A daemon that does not exit by the deadline fails the test that waits for its exit,
+    /// with the daemon's output.
+    #[tokio::test]
+    async fn wait_by_panics_with_the_output_of_a_daemon_that_does_not_exit() {
+        let mut daemon = stand_in("", SLEEP).await;
+        let deadline = Instant::now() + Duration::from_millis(300);
+
+        let message = panic_message(async move { daemon.wait_by(deadline).await }).await;
+
+        assert_eq!(
+            message,
+            format!("mosaicod did not exit in time:\n{READY}\n")
+        );
+    }
+
+    /// The exit status of a daemon that exits by the deadline is returned.
+    #[tokio::test]
+    async fn wait_by_returns_the_exit_status_of_the_daemon() {
+        let mut daemon = stand_in("", "exit 3").await;
+
+        let status = daemon.wait_by(Instant::now() + TIMEOUT).await;
+
+        assert_eq!(status.code(), Some(3));
     }
 
     #[test]

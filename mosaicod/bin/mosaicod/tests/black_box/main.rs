@@ -9,6 +9,7 @@
 
 mod daemon;
 mod env;
+mod lifecycle;
 mod roundtrip;
 mod smoke;
 mod startup;
