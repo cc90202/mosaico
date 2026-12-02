@@ -1,8 +1,11 @@
 //! How the daemon starts and stops.
 
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener};
+
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use crate::daemon::{self, Daemon};
+use crate::env::TestEnv;
 
 /// A line of the startup banner that every successful start prints, unless the output
 /// format is JSON.
@@ -14,8 +17,11 @@ const TIMESTAMP_LEN: usize = "2026-12-02T10:00:00.000000Z".len();
 /// A port that is already in use makes the daemon exit with an error that names the address,
 /// instead of reporting success, and the startup banner is never printed. The port is taken
 /// from `--port`, or from `MOSAICOD_PORT` when the option is not passed.
-#[test]
-fn server_exits_with_an_error_when_the_port_is_in_use() {
+#[sqlx::test(migrations = false)]
+async fn server_exits_with_an_error_when_the_port_is_in_use(
+    _pool: PgPoolOptions,
+    database: PgConnectOptions,
+) {
     /// Where the daemon takes its port from.
     #[derive(Debug, Clone, Copy)]
     enum PortSource {
@@ -23,20 +29,19 @@ fn server_exits_with_an_error_when_the_port_is_in_use() {
         Environment,
     }
 
+    let env = TestEnv::new(database);
     for source in [PortSource::Option, PortSource::Environment] {
         let busy = TcpListener::bind("127.0.0.1:0").expect("failed to occupy a port");
         let busy_addr = busy.local_addr().unwrap();
         let busy_port = busy_addr.port().to_string();
 
         let mut daemon = match source {
-            PortSource::Option => Daemon::start("busy-port-option", busy_addr.port()),
-            PortSource::Environment => Daemon::start_with(
-                "busy-port-environment",
-                None,
-                &[("MOSAICOD_PORT", &busy_port)],
-            ),
+            PortSource::Option => Daemon::start(&env, busy_addr.port()),
+            PortSource::Environment => {
+                Daemon::start_with(&env, None, &[("MOSAICOD_PORT", &busy_port)])
+            }
         };
-        let status = daemon.wait();
+        let status = daemon.wait().await;
         let log = daemon.log();
 
         assert!(
@@ -57,10 +62,14 @@ fn server_exits_with_an_error_when_the_port_is_in_use() {
 /// An error found after the port was bound, here a TLS certificate that can't be read, makes
 /// the daemon exit with that error instead of reporting success, and the startup banner is
 /// never printed.
-#[test]
-fn server_exits_with_an_error_when_the_tls_certificate_is_missing() {
+#[sqlx::test(migrations = false)]
+async fn server_exits_with_an_error_when_the_tls_certificate_is_missing(
+    _pool: PgPoolOptions,
+    database: PgConnectOptions,
+) {
+    let env = TestEnv::new(database);
     let mut daemon = Daemon::start_with(
-        "missing-certificate",
+        &env,
         Some(0),
         &[
             ("MOSAICOD_TLS_ENABLED", "true"),
@@ -68,7 +77,7 @@ fn server_exits_with_an_error_when_the_tls_certificate_is_missing() {
             ("MOSAICOD_TLS_PRIVATE_KEY_FILE", "/nonexistent/key.pem"),
         ],
     );
-    let status = daemon.wait();
+    let status = daemon.wait().await;
     let log = daemon.log();
 
     assert_eq!(
@@ -87,12 +96,16 @@ fn server_exits_with_an_error_when_the_tls_certificate_is_missing() {
 }
 
 /// With `--port 0` the daemon listens on a port chosen by the operating system, reports it
-/// in the log and in the startup banner, and stops cleanly on `SIGTERM`.
-#[test]
-fn server_reports_the_port_chosen_by_the_os() {
-    let mut daemon = Daemon::start("port-zero", 0);
+/// in the log and in the startup banner, answers on it, and stops cleanly on `SIGTERM`.
+#[sqlx::test(migrations = false)]
+async fn server_reports_the_port_chosen_by_the_os(
+    _pool: PgPoolOptions,
+    database: PgConnectOptions,
+) {
+    let env = TestEnv::new(database);
+    let mut daemon = Daemon::start(&env, 0);
 
-    let (addr, log) = listen_then_stop(&mut daemon);
+    let (addr, log) = listen_then_stop(&mut daemon).await;
     assert!(
         log.contains(BANNER),
         "the startup banner should be printed:\n{log}"
@@ -111,10 +124,14 @@ fn server_reports_the_port_chosen_by_the_os() {
 /// With `--port 0`, the JSON output format and the default log level, where neither the
 /// startup banner nor the `listening on` log line is printed, the bound address is still
 /// reported, in one JSON record on the standard output that has the keys of a log record.
-#[test]
-fn server_reports_the_bound_address_in_json_at_the_default_log_level() {
+#[sqlx::test(migrations = false)]
+async fn server_reports_the_bound_address_in_json_at_the_default_log_level(
+    _pool: PgPoolOptions,
+    database: PgConnectOptions,
+) {
+    let env = TestEnv::new(database);
     let mut daemon = Daemon::start_with(
-        "json-port-zero",
+        &env,
         Some(0),
         &[
             ("MOSAICOD_LOG_FORMAT", "json"),
@@ -123,7 +140,7 @@ fn server_reports_the_bound_address_in_json_at_the_default_log_level() {
         ],
     );
 
-    let (addr, log) = listen_then_stop(&mut daemon);
+    let (addr, log) = listen_then_stop(&mut daemon).await;
     let stdout = daemon.stdout();
     let records: Vec<&str> = stdout
         .lines()
@@ -159,17 +176,21 @@ fn server_reports_the_bound_address_in_json_at_the_default_log_level() {
 /// it running without a server. Whether the panic is reported as an error or aborts the
 /// process depends on the build: when the daemon exits by itself, it does so with the error
 /// of the failed task.
-#[test]
-fn server_exits_with_an_error_when_the_grpc_task_panics() {
+#[sqlx::test(migrations = false)]
+async fn server_exits_with_an_error_when_the_grpc_task_panics(
+    _pool: PgPoolOptions,
+    database: PgConnectOptions,
+) {
+    let env = TestEnv::new(database);
     // The limit of concurrent writes sizes a semaphore that panics above its maximum number
     // of permits: it is the one setting that makes the gRPC server task panic at startup.
     let max_concurrent_writes = usize::MAX.to_string();
     let mut daemon = Daemon::start_with(
-        "grpc-task-panic",
+        &env,
         Some(0),
         &[("MOSAICOD_MAX_CONCURRENT_WRITES", &max_concurrent_writes)],
     );
-    let status = daemon.wait();
+    let status = daemon.wait().await;
     let log = daemon.log();
 
     assert!(
@@ -194,22 +215,17 @@ fn server_exits_with_an_error_when_the_grpc_task_panics() {
     );
 }
 
-/// Checks that `daemon` listens on the address it reports, with a port other than `0`, then
-/// stops it with `SIGTERM` and checks that it exits cleanly.
+/// Checks that `daemon` answers the `info` action on the address it reports, with a port
+/// other than `0`, then stops it with `SIGTERM` and checks that it exits cleanly.
 ///
 /// Returns the reported address and the daemon's output.
-fn listen_then_stop(daemon: &mut Daemon) -> (SocketAddr, String) {
-    let addr = daemon.listening_addr();
+async fn listen_then_stop(daemon: &mut Daemon<'_>) -> (SocketAddr, String) {
+    let addr = daemon.listening_addr().await;
     assert_ne!(addr.port(), 0, "the reported port should be the bound one");
-    TcpStream::connect(addr).unwrap_or_else(|e| {
-        panic!(
-            "mosaicod should be listening on the reported address {addr}: {e}\n{log}",
-            log = daemon.log()
-        )
-    });
+    daemon.connect_to(addr).await;
 
     daemon.terminate();
-    let status = daemon.wait();
+    let status = daemon.wait().await;
     let log = daemon.log();
 
     assert!(

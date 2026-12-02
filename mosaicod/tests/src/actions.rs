@@ -4,6 +4,7 @@ use arrow_flight::decode::DecodedPayload;
 use arrow_flight::decode::FlightRecordBatchStream;
 use arrow_flight::encode::FlightDataEncoderBuilder;
 use arrow_flight::{Action, FlightDescriptor, FlightInfo, PutResult};
+use futures::Stream;
 use futures::StreamExt;
 use futures::TryStreamExt;
 use mosaicod_core::types;
@@ -299,27 +300,48 @@ pub async fn do_get_with_ticket(
     Ok(batches)
 }
 
-pub async fn server_info(client: &mut Client) -> Result<(), tonic::Status> {
+/// Calls the `info` action and returns the server information.
+///
+/// The server must answer with exactly one message: no message, or more than one, is an error.
+pub async fn server_info(client: &mut Client) -> Result<responses::ServerInfo, tonic::Status> {
     let action = action("info", &requests::Empty {});
 
-    let mut stream = client.do_action(action).await?.into_inner();
+    let stream = client.do_action(action).await?.into_inner();
 
-    while let Some(result) = stream.message().await? {
-        dbg!(&result);
-        let r = responses::ServerInfo::decode(result.body.as_ref())
-            .map_err(|e| tonic::Status::internal(format!("failed to decode response: {e}")))?;
+    decode_server_info(stream).await
+}
 
-        assert!(!r.version.is_empty());
+/// Decodes the answer of the `info` action: `stream` must hold exactly one message, the
+/// server information.
+async fn decode_server_info(
+    stream: impl Stream<Item = Result<arrow_flight::Result, tonic::Status>>,
+) -> Result<responses::ServerInfo, tonic::Status> {
+    let result = single_message(stream).await?;
 
-        r.semver.expect("semver is missing");
+    responses::ServerInfo::decode(result.body.as_ref())
+        .map_err(|e| tonic::Status::internal(format!("failed to decode response: {e}")))
+}
 
-        let config = r.config.expect("config is missing");
-        assert!(config.grpc_max_decode_message_size > 0);
-        assert!(config.grpc_max_encode_message_size > 0);
-        assert!(config.grpc_target_encode_message_size > 0);
+/// Returns the only message of `stream`.
+///
+/// After the first message it waits for the end of the stream. A stream that ends without a
+/// message is an internal error, and so is a second message, as soon as it arrives: the
+/// rest of the stream is not read.
+async fn single_message<T>(
+    stream: impl Stream<Item = Result<T, tonic::Status>>,
+) -> Result<T, tonic::Status> {
+    let mut stream = std::pin::pin!(stream);
+
+    let Some(message) = stream.try_next().await? else {
+        return Err(tonic::Status::internal("the server returned no message"));
+    };
+    if stream.try_next().await?.is_some() {
+        return Err(tonic::Status::internal(
+            "the server returned more than one message",
+        ));
     }
 
-    Ok(())
+    Ok(message)
 }
 
 /// Calls `list_flights` with the given raw `Criteria.expression`, usually a serialized

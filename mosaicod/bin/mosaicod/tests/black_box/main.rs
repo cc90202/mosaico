@@ -1,10 +1,12 @@
 //! Black-box tests: they run the real `mosaicod` binary and only look at what it exposes from
 //! the outside (exit code, output, network).
 //!
-//! The daemon reads its database and store settings from the same `MOSAICOD_*` variables as
-//! the rest of the test suite.
+//! Every test gets its own database and its own store directory (see [`env::TestEnv`]), and
+//! the daemon runs its own migrations, as in production. The database is created by
+//! `#[sqlx::test]` from `DATABASE_URL`; the daemon reads the password from
+//! `MOSAICOD_DB_PASSWORD`, like the rest of the test suite, or from the file that
+//! `MOSAICOD_DB_PASSWORD_FILE` names.
 
 mod daemon;
-#[expect(dead_code, reason = "the daemon harness does not use it yet")]
 mod env;
 mod startup;

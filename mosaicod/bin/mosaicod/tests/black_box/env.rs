@@ -66,6 +66,7 @@ const DOTENV_FILE: &str = ".env";
 /// value is dropped. A daemon restarted on the same `TestEnv` finds the same data.
 pub struct TestEnv {
     database: PgConnectOptions,
+    #[expect(dead_code, reason = "held to delete the directory on drop")]
     store: Store,
     /// The directory of the test, which holds the daemons' working directory.
     root: PathBuf,
@@ -122,6 +123,7 @@ impl TestEnv {
     /// # Panics
     ///
     /// Panics if the connection fails.
+    #[expect(dead_code, reason = "no scenario uses it yet")]
     pub async fn connect(&self, pool: PgPoolOptions) -> PgPool {
         pool.max_connections(1)
             .connect_with(self.database.clone())
