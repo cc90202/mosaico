@@ -9,4 +9,5 @@
 
 mod daemon;
 mod env;
+mod smoke;
 mod startup;

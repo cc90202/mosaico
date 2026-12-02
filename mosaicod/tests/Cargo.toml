@@ -46,3 +46,4 @@ httpmock = { workspace = true }
 
 [dev-dependencies]
 mosaicod-marshal = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }

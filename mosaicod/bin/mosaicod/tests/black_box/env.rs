@@ -66,7 +66,6 @@ const DOTENV_FILE: &str = ".env";
 /// value is dropped. A daemon restarted on the same `TestEnv` finds the same data.
 pub struct TestEnv {
     database: PgConnectOptions,
-    #[expect(dead_code, reason = "held to delete the directory on drop")]
     store: Store,
     /// The directory of the test, which holds the daemons' working directory.
     root: PathBuf,
@@ -123,7 +122,6 @@ impl TestEnv {
     /// # Panics
     ///
     /// Panics if the connection fails.
-    #[expect(dead_code, reason = "no scenario uses it yet")]
     pub async fn connect(&self, pool: PgPoolOptions) -> PgPool {
         pool.max_connections(1)
             .connect_with(self.database.clone())
@@ -287,4 +285,292 @@ fn daemon_vars(
     .into_iter()
     .chain(connection_vars)
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use sqlx::postgres::PgSslMode;
+
+    use super::*;
+
+    const SERVER_URL: &str = "postgresql://tester:secret@db.example:5433/mosaico";
+    const STORE: &str = "/tmp/abcdef";
+
+    /// The options of the database of a test, as `#[sqlx::test]` builds them.
+    fn test_database(server_url: &str) -> PgConnectOptions {
+        let server: PgConnectOptions = server_url.parse().unwrap();
+        server.database("_sqlx_test_42")
+    }
+
+    /// The daemon's variables for the database of a test on the server at `server_url`,
+    /// reached with the libpq variables `libpq`.
+    fn vars_on(server_url: &str, libpq: &[(&str, &str)]) -> Vec<(&'static str, String)> {
+        let libpq_var = |name: &str| {
+            let (_, value) = libpq.iter().find(|(key, _)| *key == name)?;
+            Some((*value).to_owned())
+        };
+        daemon_vars(
+            server_url,
+            libpq_var,
+            &test_database(server_url),
+            Path::new(STORE),
+        )
+    }
+
+    fn var<'a>(vars: &'a [(&'static str, String)], name: &str) -> &'a str {
+        let Some((_, value)) = vars.iter().find(|(key, _)| *key == name) else {
+            panic!("{name} is not set");
+        };
+        value
+    }
+
+    /// The options the daemon builds from the database URL it is given.
+    fn daemon_options(vars: &[(&'static str, String)]) -> PgConnectOptions {
+        var(vars, "MOSAICOD_DB_URL").parse().unwrap()
+    }
+
+    #[test]
+    fn daemon_vars_point_to_the_test_database_without_credentials() {
+        let server_urls = [
+            SERVER_URL,
+            "postgresql://db.example:5433/mosaico?user=tester&password=secret&dbname=mosaico",
+        ];
+
+        for server_url in server_urls {
+            let vars = vars_on(server_url, &[]);
+
+            assert_eq!(
+                var(&vars, "MOSAICOD_DB_URL"),
+                "postgresql://db.example:5433/_sqlx_test_42"
+            );
+            assert_eq!(var(&vars, "MOSAICOD_DB_USER"), "tester");
+            assert!(
+                vars.iter().all(
+                    |(key, value)| *key != "MOSAICOD_DB_PASSWORD" && !value.contains("secret")
+                ),
+                "the password must not be passed, the daemon reads it from its environment: \
+                 {vars:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn daemon_vars_keep_the_socket_directory_of_the_database() {
+        let vars = vars_on("postgresql://localhost/mosaico?host=/custom/pg", &[]);
+
+        let options = daemon_options(&vars);
+        assert_eq!(options.get_socket(), Some(&PathBuf::from("/custom/pg")));
+        assert_eq!(options.get_database(), Some("_sqlx_test_42"));
+    }
+
+    /// A URL without a host, completed by the libpq variables, is a valid way to reach a
+    /// local server: the daemon gets the same URL and the same variables.
+    #[test]
+    fn daemon_vars_pass_the_libpq_variables_of_a_url_without_a_host() {
+        let libpq = [
+            ("PGHOST", "/var/run/postgresql"),
+            ("PGPORT", "5433"),
+            ("PGUSER", "tester"),
+            ("PGPASSWORD", "secret"),
+            ("PGDATABASE", "mosaico"),
+        ];
+
+        let vars = vars_on("postgresql:///mosaico", &libpq);
+
+        assert_eq!(var(&vars, "MOSAICOD_DB_URL"), "postgresql:///_sqlx_test_42");
+        assert_eq!(var(&vars, "PGHOST"), "/var/run/postgresql");
+        assert_eq!(var(&vars, "PGPORT"), "5433");
+        assert!(
+            vars.iter()
+                .all(|(key, _)| !["PGUSER", "PGPASSWORD", "PGDATABASE"].contains(key)),
+            "only the variables that say how to reach the server are passed: {vars:?}"
+        );
+    }
+
+    #[test]
+    fn daemon_vars_keep_the_tls_settings_of_the_database() {
+        let vars = vars_on(
+            "postgresql://db.example/mosaico?sslmode=verify-full&sslrootcert=/certs/ca.pem",
+            &[("PGSSLCERT", "/certs/client.pem")],
+        );
+
+        assert!(matches!(
+            daemon_options(&vars).get_ssl_mode(),
+            PgSslMode::VerifyFull
+        ));
+        let url = var(&vars, "MOSAICOD_DB_URL");
+        assert!(
+            url.contains("sslrootcert=%2Fcerts%2Fca.pem"),
+            "the root certificate should be kept: {url}"
+        );
+        assert_eq!(var(&vars, "PGSSLCERT"), "/certs/client.pem");
+    }
+
+    /// The daemon runs in another directory than the test.
+    #[test]
+    fn daemon_vars_make_relative_certificate_paths_absolute() {
+        let vars = vars_on(
+            "postgresql://db.example/mosaico?sslrootcert=certs/ca.pem&ssl-key=certs/key.pem",
+            &[("PGSSLCERT", "certs/client.pem")],
+        );
+
+        let url: Url = var(&vars, "MOSAICOD_DB_URL").parse().unwrap();
+        let mut paths: Vec<String> = url
+            .query_pairs()
+            .map(|(_, value)| value.into_owned())
+            .collect();
+        paths.push(var(&vars, "PGSSLCERT").to_owned());
+        let expected = ["certs/ca.pem", "certs/key.pem", "certs/client.pem"]
+            .map(|path| std::env::current_dir().unwrap().join(path));
+        assert_eq!(paths.len(), expected.len());
+        for (path, expected) in paths.iter().zip(expected) {
+            assert_eq!(Path::new(path), expected);
+        }
+    }
+
+    /// sqlx reads a certificate file only when it needs it: an empty setting is valid where
+    /// the connection doesn't use TLS, and reaches the daemon as it is.
+    #[test]
+    fn daemon_vars_keep_empty_certificate_settings() {
+        let vars = vars_on(
+            "postgresql://db.example/mosaico?sslmode=disable&sslrootcert=",
+            &[("PGSSLCERT", ""), ("PGSSLKEY", "")],
+        );
+
+        assert_eq!(
+            var(&vars, "MOSAICOD_DB_URL"),
+            "postgresql://db.example/_sqlx_test_42?sslmode=disable&sslrootcert="
+        );
+        assert_eq!(var(&vars, "PGSSLCERT"), "");
+        assert_eq!(var(&vars, "PGSSLKEY"), "");
+    }
+
+    /// The daemon prints its database URL: a key given as PEM text must stay out of it.
+    #[test]
+    fn daemon_vars_keep_an_inline_key_out_of_the_database_url() {
+        let key = "-----BEGIN PRIVATE KEY-----\nc3ludGhldGlj\n-----END PRIVATE KEY-----\n";
+
+        let vars = vars_on(SERVER_URL, &[("PGSSLKEY", key)]);
+
+        assert_eq!(var(&vars, "PGSSLKEY"), key);
+        assert!(
+            vars.iter()
+                .all(|(name, value)| *name == "PGSSLKEY" || !value.contains("c3ludGhldGlj")),
+            "the key must only be in its own variable"
+        );
+    }
+
+    #[test]
+    fn daemon_vars_keep_the_options_and_the_application_name() {
+        let vars = vars_on(
+            "postgresql://db.example/mosaico?options=-csearch_path%3Dpg_catalog\
+             &application_name=black-box",
+            &[("PGOPTIONS", "-cwork_mem=8MB"), ("PGAPPNAME", "tests")],
+        );
+
+        let options = daemon_options(&vars);
+        assert_eq!(options.get_application_name(), Some("black-box"));
+        assert!(
+            options
+                .get_options()
+                .is_some_and(|options| options.ends_with("-csearch_path=pg_catalog")),
+            "the options of the URL should be kept: {options:?}"
+        );
+        assert_eq!(var(&vars, "PGOPTIONS"), "-cwork_mem=8MB");
+        assert_eq!(var(&vars, "PGAPPNAME"), "tests");
+    }
+
+    #[test]
+    #[should_panic(expected = "the database of a test has a name")]
+    fn database_name_refuses_a_database_without_a_name() {
+        database_name(None);
+    }
+
+    /// A URL without `//` names only the database, and the libpq variables say where the
+    /// server is: the database of the test replaces the one the URL names.
+    #[test]
+    fn daemon_vars_point_to_the_test_database_in_a_url_without_an_authority() {
+        let server_urls = [
+            ("postgresql:mosaico", "postgresql:_sqlx_test_42"),
+            (
+                "postgresql:mosaico?sslmode=disable",
+                "postgresql:_sqlx_test_42?sslmode=disable",
+            ),
+        ];
+
+        for (server_url, expected) in server_urls {
+            let vars = vars_on(server_url, &[("PGHOST", "db.example")]);
+
+            assert_eq!(var(&vars, "MOSAICOD_DB_URL"), expected);
+            assert_eq!(
+                daemon_options(&vars).get_database(),
+                Some("_sqlx_test_42"),
+                "the daemon should read the test database from {expected}"
+            );
+            assert_eq!(var(&vars, "PGHOST"), "db.example");
+        }
+    }
+
+    #[test]
+    fn daemon_vars_split_the_store_directory_into_endpoint_and_bucket() {
+        let vars = vars_on(SERVER_URL, &[]);
+
+        assert_eq!(var(&vars, "MOSAICOD_STORE_ENDPOINT"), "file:///tmp");
+        assert_eq!(var(&vars, "MOSAICOD_STORE_BUCKET"), "abcdef");
+    }
+
+    /// A restarted daemon must find the database and the store of the first one.
+    #[test]
+    fn test_env_gives_every_daemon_the_same_database_and_store() {
+        let env = TestEnv::on_server(SERVER_URL, |_| None, test_database(SERVER_URL));
+
+        let vars = env.daemon_vars();
+
+        assert_eq!(vars, env.daemon_vars());
+        assert_eq!(
+            var(vars, "MOSAICOD_DB_URL"),
+            "postgresql://db.example:5433/_sqlx_test_42"
+        );
+        assert_eq!(
+            format!(
+                "{endpoint}/{bucket}",
+                endpoint = var(vars, "MOSAICOD_STORE_ENDPOINT"),
+                bucket = var(vars, "MOSAICOD_STORE_BUCKET")
+            ),
+            format!("file://{store}", store = env.store.root.display())
+        );
+    }
+
+    #[test]
+    fn test_env_owns_the_variables_of_the_database_and_of_the_store() {
+        let vars = vars_on(SERVER_URL, &[]);
+
+        for (name, _) in &vars {
+            assert!(TestEnv::owns(name), "{name} should belong to the test");
+        }
+        assert!(TestEnv::owns("PGHOST"));
+        assert!(!TestEnv::owns("MOSAICOD_PORT"));
+    }
+
+    #[test]
+    fn working_dir_holds_an_empty_env_file_and_is_deleted_with_the_test_env() {
+        let env = TestEnv::on_server(SERVER_URL, |_| None, test_database(SERVER_URL));
+        let working_dir = env.working_dir();
+
+        assert_eq!(
+            fs::read_to_string(working_dir.join(DOTENV_FILE)).unwrap(),
+            ""
+        );
+        let mode = fs::metadata(&env.root).unwrap().permissions().mode();
+        assert_eq!(
+            mode & 0o777,
+            0o700,
+            "only the owner should read the directory of the test"
+        );
+
+        drop(env);
+        assert!(!working_dir.exists());
+    }
 }

@@ -237,7 +237,6 @@ impl<'env> Daemon<'env> {
     ///
     /// Panics, with the daemon's output, if the daemon exits before listening, the connection
     /// fails, or the daemon doesn't answer `info` before the timeout expires.
-    #[expect(dead_code, reason = "no scenario uses it yet")]
     pub async fn connect(&mut self) -> Client {
         let deadline = Instant::now() + TIMEOUT;
         let addr = self.listening_addr_by(deadline).await;
@@ -440,12 +439,201 @@ fn parse_listening_addr(log: &str) -> Option<SocketAddr> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+    use std::ffi::OsStr;
+    use std::net::TcpListener;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::path::Path;
+
+    use sqlx::postgres::PgConnectOptions;
+    use tokio::net::TcpSocket;
+    use tokio::runtime::Handle;
+
     use super::*;
 
+    /// A test environment that doesn't depend on the variables of the test process.
+    fn test_env() -> TestEnv {
+        TestEnv::on_server(
+            "postgresql://db.example/shared",
+            |_| None,
+            PgConnectOptions::new().database("db"),
+        )
+    }
+
     #[test]
-    fn parse_listening_addr_reads_the_log_line_and_the_json_record() {
+    fn capture_removes_its_log_file_when_dropped() {
+        let name = format!(
+            "capture-{random}",
+            random = mosaicod_core::random::alphabetic(10)
+        );
+        let (capture, out) = Capture::create(&name, "out");
+        let path = capture.path.clone();
+        assert!(path.exists());
+
+        drop(out);
+        drop(capture);
+
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn daemon_environment_takes_only_the_password_from_the_parent() {
+        let test_env = test_env();
+        let parent = [
+            ("HOME", "/home/developer"),
+            ("MOSAICOD_DB_PASSWORD", "password"),
+            ("MOSAICOD_CONFIG_FILE", "/missing/config.toml"),
+            ("MOSAICOD_DB_URL", "postgresql://shared.example/shared"),
+            ("MOSAICOD_MAX_CONCURRENT_WRITES", "1"),
+        ]
+        .map(|(name, value)| (name.into(), value.into()));
+
+        let environment: HashMap<_, _> =
+            daemon_environment(parent, &test_env, &[("RUST_LOG", "mosaico=warn")])
+                .into_iter()
+                .map(|(name, value)| (name.into_string().unwrap(), value.into_string().unwrap()))
+                .collect();
+
+        assert_eq!(environment["MOSAICOD_DB_PASSWORD"], "password");
+        assert_eq!(environment["MOSAICOD_CONFIG_FILE"], EMPTY_CONFIG_FILE);
+        assert_eq!(
+            environment["MOSAICOD_DB_URL"], "postgresql://db.example/db",
+            "the database should be the one of the test"
+        );
+        assert_eq!(
+            environment["RUST_LOG"], "mosaico=warn",
+            "the variables of the test should win over the default ones"
+        );
+        assert!(!environment.contains_key("HOME"), "{environment:?}");
+        assert!(
+            !environment.contains_key("MOSAICOD_MAX_CONCURRENT_WRITES"),
+            "{environment:?}"
+        );
+    }
+
+    /// The daemon runs in another directory than the test: the path of the password file is
+    /// made absolute. The file is not read, so the password stays out of the database URL.
+    #[test]
+    fn daemon_environment_takes_the_password_file_from_the_parent() {
+        let test_env = test_env();
+        let current_dir = std::env::current_dir().unwrap();
+        let cases = [
+            (
+                "secrets/db-password",
+                current_dir.join("secrets/db-password"),
+            ),
+            (
+                "/run/secrets/db-password",
+                "/run/secrets/db-password".into(),
+            ),
+            ("", "".into()),
+        ];
+
+        for (path, expected) in cases {
+            let parent = [(PASSWORD_FILE_VAR.into(), path.into())];
+
+            let environment: HashMap<_, _> = daemon_environment(parent, &test_env, &[])
+                .into_iter()
+                .collect();
+
+            assert_eq!(
+                Path::new(&environment[OsStr::new(PASSWORD_FILE_VAR)]),
+                expected,
+                "for the path {path:?}"
+            );
+            assert!(!environment.contains_key(OsStr::new(PASSWORD_VAR)));
+            assert_eq!(
+                environment[OsStr::new("MOSAICOD_DB_URL")],
+                "postgresql://db.example/db"
+            );
+        }
+    }
+
+    /// A test can't point its daemon to a database or a store that is not its own.
+    #[test]
+    fn daemon_environment_refuses_another_database_or_store() {
+        let test_env = test_env();
+        let redirections = [
+            ("MOSAICOD_DB_URL", "postgresql://shared.example/shared"),
+            ("MOSAICOD_DB_USER", "admin"),
+            ("MOSAICOD_STORE_ENDPOINT", "file:///shared"),
+            ("MOSAICOD_STORE_BUCKET", "shared"),
+            ("PGHOST", "shared.example"),
+        ];
+
+        for redirection in redirections {
+            let (name, _) = redirection;
+
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                daemon_environment([], &test_env, &[redirection])
+            }));
+
+            let Err(panic) = result else {
+                panic!("{name} should be refused");
+            };
+            let message = panic.downcast_ref::<String>().map(String::as_str);
+            assert!(
+                message.is_some_and(|message| message.starts_with(&format!("{name} can't be set"))),
+                "{name} should be refused by name, not with: {message:?}"
+            );
+        }
+    }
+
+    /// A server that accepts the connection and never answers must not block the test.
+    #[tokio::test]
+    async fn probe_fails_when_the_timeout_expires() {
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = silent.local_addr().unwrap();
+
+        let result = probe(addr, Instant::now() + Duration::from_millis(200)).await;
+
+        assert_eq!(result.err().as_deref(), Some("the timeout expired"));
+    }
+
+    #[tokio::test]
+    async fn join_by_stops_a_task_that_is_not_over_by_the_deadline() {
+        let finished = tokio::spawn(async { 7 });
+        let pending = tokio::spawn(std::future::pending::<()>());
+        let deadline = Instant::now() + Duration::from_millis(200);
+
+        assert_eq!(
+            join_by(finished, deadline).await.map(Result::ok),
+            Some(Some(7))
+        );
+        assert!(join_by(pending, deadline).await.is_none());
+        assert_eq!(
+            Handle::current().metrics().num_alive_tasks(),
+            0,
+            "the pending task should be over"
+        );
+    }
+
+    #[tokio::test]
+    async fn probe_reports_a_failed_connection() {
+        // A socket that is bound but doesn't listen keeps its port for the whole test and
+        // refuses every connection.
+        let bound = TcpSocket::new_v4().unwrap();
+        bound.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let addr = bound.local_addr().unwrap();
+
+        let error = probe(addr, Instant::now() + TIMEOUT).await.err().unwrap();
+
+        assert!(
+            error.starts_with("the connection failed"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    fn parse_listening_addr_reads_the_log_line_the_banner_and_the_json_record() {
         let logs = [
             "2026-12-02T06:10:08Z  INFO grpc server listening on 127.0.0.1:42527\n",
+            // The startup banner, as printed with the plain output format.
+            concat!(
+                "\n  mosaicod   0.9.0 ready in 12 ms\n |\n",
+                " = Local      127.0.0.1:42527\n",
+                " = Network    use --host to expose\n",
+            ),
             concat!(
                 r#"{"timestamp":"2026-12-02T06:10:08.000000Z","level":"INFO","#,
                 r#""fields":{"message":"listening","address":"127.0.0.1:42527"},"#,
@@ -474,6 +662,11 @@ mod tests {
     fn parse_listening_addr_ignores_other_lines() {
         let logs = [
             "WARN TLS is currently disabled.\n",
+            // Lines that the daemon is still writing.
+            "2026-12-02T06:10:08Z  INFO grpc server listening on 127.0.0.1:4252",
+            " = Local      127.0.0.1:4252",
+            // The rows of the startup banner that show no bound address.
+            " = Network    use --host to expose\n = Store      file:///tmp/store\n",
             // A JSON log record with another message.
             concat!(
                 r#"{"timestamp":"2026-12-02T06:10:08.000000Z","level":"WARN","#,

@@ -12,7 +12,14 @@ async fn test_get_server_info(pool: sqlx::Pool<db::DatabaseType>) {
         .build()
         .await;
 
-    actions::server_info(&mut client).await.unwrap();
+    let info = actions::server_info(&mut client).await.unwrap();
+
+    assert!(!info.version.is_empty());
+    assert!(info.semver.is_some(), "semver is missing");
+    let config = info.config.expect("config is missing");
+    assert!(config.grpc_max_decode_message_size > 0);
+    assert!(config.grpc_max_encode_message_size > 0);
+    assert!(config.grpc_target_encode_message_size > 0);
 
     server.shutdown().await;
 }

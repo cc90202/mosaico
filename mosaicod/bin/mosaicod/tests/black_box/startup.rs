@@ -1,5 +1,6 @@
 //! How the daemon starts and stops.
 
+use std::fs;
 use std::net::{SocketAddr, TcpListener};
 
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -13,6 +14,12 @@ const BANNER: &str = "Press Ctrl+C to stop.";
 
 /// The length of the timestamp of a JSON log record: a UTC date with microseconds.
 const TIMESTAMP_LEN: usize = "2026-12-02T10:00:00.000000Z".len();
+
+/// Reads every row of the table of the applied migrations, as text.
+const MIGRATIONS: &str = "SELECT row_to_json(m)::text FROM _sqlx_migrations m ORDER BY version";
+
+/// Tells whether the process `$1` is registered as a running instance of the daemon.
+const IS_REGISTERED: &str = "SELECT EXISTS (SELECT FROM instance_registry_t WHERE pid = $1)";
 
 /// A port that is already in use makes the daemon exit with an error that names the address,
 /// instead of reporting success, and the startup banner is never printed. The port is taken
@@ -170,6 +177,89 @@ async fn server_reports_the_bound_address_in_json_at_the_default_log_level(
         !log.contains(BANNER) && !log.contains("grpc server listening on"),
         "only the JSON record should report the address:\n{log}"
     );
+}
+
+/// With the plain output format and the default log level, where the `listening on` log line
+/// is not printed, the startup banner still reports the bound address: a client connects
+/// to the daemon without waiting for the timeout.
+#[sqlx::test(migrations = false)]
+async fn server_reports_the_bound_address_in_the_banner_at_the_default_log_level(
+    _pool: PgPoolOptions,
+    database: PgConnectOptions,
+) {
+    let env = TestEnv::new(database);
+    // The filter of the default log level, `warning`.
+    let mut daemon = Daemon::start_with(&env, Some(0), &[("RUST_LOG", "mosaico=warn")]);
+
+    daemon.connect().await;
+
+    let log = daemon.log();
+    assert!(
+        !log.contains("grpc server listening on"),
+        "only the startup banner should report the address:\n{log}"
+    );
+}
+
+/// A daemon started again on the same environment, after the first one stopped, answers on
+/// the database the first one migrated, where it registers itself as a running instance,
+/// and leaves its migrations as they are.
+#[sqlx::test(migrations = false)]
+async fn server_restarts_on_the_same_environment(pool: PgPoolOptions, database: PgConnectOptions) {
+    let env = TestEnv::new(database);
+    let pool = env.connect(pool).await;
+
+    let mut first = Daemon::start(&env, 0);
+    listen_then_stop(&mut first).await;
+    drop(first);
+    let migrations: Vec<String> = sqlx::query_scalar(MIGRATIONS)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(!migrations.is_empty(), "the first daemon should migrate");
+
+    let mut second = Daemon::start(&env, 0);
+    second.connect().await;
+
+    let after_restart: Vec<String> = sqlx::query_scalar(MIGRATIONS)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(after_restart, migrations);
+    let registered: bool = sqlx::query_scalar(IS_REGISTERED)
+        .bind(i32::try_from(second.pid()).expect("a process identifier fits in an `i32`"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(
+        registered,
+        "the second daemon should use the database of the first one"
+    );
+
+    pool.close().await;
+}
+
+/// A `.env` file above the daemon's working directory, where a developer may keep one, is
+/// not loaded: its settings don't reach the daemon.
+#[sqlx::test(migrations = false)]
+async fn server_ignores_an_env_file_above_its_working_directory(
+    _pool: PgPoolOptions,
+    database: PgConnectOptions,
+) {
+    let env = TestEnv::new(database);
+    let working_dir = env.working_dir();
+    let parent = working_dir
+        .parent()
+        .expect("the working directory has a parent");
+    // A limit of concurrent writes that makes the daemon fail at startup.
+    fs::write(
+        parent.join(".env"),
+        format!("MOSAICOD_MAX_CONCURRENT_WRITES={max}\n", max = usize::MAX),
+    )
+    .expect("failed to write the `.env` file");
+
+    let mut daemon = Daemon::start(&env, 0);
+
+    daemon.connect().await;
 }
 
 /// A panic of the gRPC server task makes the daemon exit with an error, instead of leaving

@@ -660,3 +660,91 @@ pub async fn setup_topic_with_notifications(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use futures::{FutureExt, stream};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn decode_server_info_accepts_exactly_one_valid_message() {
+        let info = responses::ServerInfo {
+            version: "1.2.3".to_owned(),
+            ..Default::default()
+        };
+        let valid = arrow_flight::Result {
+            body: info.encode_to_vec().into(),
+        };
+        // A field key that is cut short.
+        let malformed = arrow_flight::Result {
+            body: vec![0xff].into(),
+        };
+        let cases = [
+            (vec![], Err("the server returned no message")),
+            (vec![valid.clone()], Ok(info)),
+            (
+                vec![valid.clone(), valid],
+                Err("the server returned more than one message"),
+            ),
+            (vec![malformed], Err("failed to decode response")),
+        ];
+
+        for (messages, expected) in cases {
+            let case = format!("{messages:?}");
+
+            let result = decode_server_info(stream::iter(messages.into_iter().map(Ok))).await;
+
+            match expected {
+                Ok(info) => assert_eq!(result.unwrap(), info, "for the messages {case}"),
+                Err(message) => {
+                    let status = result.unwrap_err();
+                    assert_eq!(
+                        status.code(),
+                        tonic::Code::Internal,
+                        "for the messages {case}"
+                    );
+                    assert!(
+                        status.message().starts_with(message),
+                        "for the messages {case}, unexpected error: {status}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A second message is an error as soon as it arrives, on a stream that never ends too.
+    #[test]
+    fn single_message_refuses_a_second_message_without_reading_the_rest_of_the_stream() {
+        let endless = stream::iter([Ok(7), Ok(8)]).chain(stream::pending());
+
+        let result = single_message(endless).now_or_never();
+
+        let Some(Err(status)) = result else {
+            panic!("the second message should be refused without waiting for a third one");
+        };
+        assert_eq!(status.code(), tonic::Code::Internal);
+        assert_eq!(
+            status.message(),
+            "the server returned more than one message"
+        );
+    }
+
+    #[tokio::test]
+    async fn single_message_returns_the_error_of_the_stream() {
+        let gone = || tonic::Status::unavailable("the server is gone");
+        let cases = [vec![Err(gone())], vec![Ok(7), Err(gone())]];
+
+        for messages in cases {
+            let case = format!("{messages:?}");
+
+            let status = single_message(stream::iter(messages)).await.unwrap_err();
+
+            assert_eq!(
+                status.code(),
+                tonic::Code::Unavailable,
+                "for the messages {case}"
+            );
+        }
+    }
+}
