@@ -120,14 +120,18 @@ mod tests {
         };
 
         assert_eq!(args.host, Some("10.0.0.1".parse().unwrap()));
-        assert_eq!(args.port, std::num::NonZero::new(9000));
+        assert_eq!(args.port, Some(9000));
     }
 
     #[test]
-    fn server_rejects_zero_port() {
-        let res = Cli::try_parse_from(["mosaicod", "server", "--port", "0"]);
+    fn server_accepts_zero_port() {
+        // Port `0` asks the operating system for a free port.
+        let cli = parse(&["server", "--port", "0"]);
+        let Commands::Service(ServiceCommands::Server(args)) = cli.cmd else {
+            panic!("expected Server subcommand")
+        };
 
-        assert!(res.is_err());
+        assert_eq!(args.port, Some(0));
     }
 
     #[test]

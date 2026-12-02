@@ -1,4 +1,8 @@
-use std::{net::IpAddr, time::Instant};
+use std::{
+    io::Write,
+    net::{IpAddr, SocketAddr},
+    time::Instant,
+};
 
 use colored::Colorize;
 use mosaicod_core::{error::PublicError, types};
@@ -6,13 +10,36 @@ use mosaicod_db as db;
 use mosaicod_store as store;
 use tracing::error;
 
-fn format_addr(is_loopback: bool, msg: String) {
-    println!(
+/// Where an address of the startup banner can be reached from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AddrKind {
+    /// A loopback address, reachable from this machine only.
+    Local,
+    /// An address reachable from the network.
+    Network,
+}
+
+impl AddrKind {
+    fn of(ip: IpAddr) -> Self {
+        if ip.is_loopback() {
+            Self::Local
+        } else {
+            Self::Network
+        }
+    }
+}
+
+fn format_addr(out: &mut impl Write, kind: AddrKind, msg: &str) -> std::io::Result<()> {
+    writeln!(
+        out,
         " {} {:10} {}",
         "=".bold().purple(),
-        if is_loopback { "Local" } else { "Network" },
+        match kind {
+            AddrKind::Local => "Local",
+            AddrKind::Network => "Network",
+        },
         msg,
-    );
+    )
 }
 
 /// Enable or disable colors based on the log format.
@@ -22,15 +49,73 @@ pub fn set_colors(format: types::LogFormat) {
     }
 }
 
-pub fn startup_info(
-    host: &IpAddr,
-    port: u16,
+/// The addresses the startup banner shows for a server bound to `addr`, each with where it
+/// can be reached from.
+///
+/// The bound address always comes first. When the server listens on every interface, the
+/// addresses of `interfaces` that belong to the address family of the bound address follow,
+/// with the bound port. The other family is left out because the socket may not accept it,
+/// and so are the IPv6 link-local addresses, which can't be reached without a zone.
+fn banner_addrs(
+    addr: SocketAddr,
+    interfaces: impl IntoIterator<Item = IpAddr>,
+) -> Vec<(AddrKind, String)> {
+    let mut addrs = vec![(AddrKind::of(addr.ip()), addr.to_string())];
+
+    if addr.ip().is_unspecified() {
+        let port = addr.port();
+        addrs.extend(
+            interfaces
+                .into_iter()
+                .filter(|ip| match ip {
+                    IpAddr::V4(_) => addr.is_ipv4(),
+                    IpAddr::V6(ip) => addr.is_ipv6() && !ip.is_unicast_link_local(),
+                })
+                .map(|ip| (AddrKind::of(ip), SocketAddr::new(ip, port).to_string())),
+        );
+    }
+
+    addrs
+}
+
+/// Writes the address the server listens on to `out`, as a JSON record with the same keys
+/// as the JSON log records.
+///
+/// With the JSON output format, where the startup banner is not printed, it is how the
+/// port picked by the operating system is reported. It does not depend on the log level.
+///
+/// # Errors
+///
+/// Returns the error of `out` if the record can't be written.
+pub(crate) fn startup_json(out: &mut impl Write, addr: SocketAddr) -> std::io::Result<()> {
+    let timestamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+    writeln!(out, "{}", startup_json_record(&timestamp, addr))?;
+    out.flush()
+}
+
+fn startup_json_record(timestamp: &str, addr: SocketAddr) -> String {
+    // None of the values has a character that JSON requires to escape.
+    format!(
+        r#"{{"timestamp":"{timestamp}","level":"INFO","fields":{{"message":"listening","address":"{addr}"}},"target":"{target}"}}"#,
+        target = module_path!(),
+    )
+}
+
+/// Writes the startup banner of a server that listens on `addr` to `out`.
+///
+/// # Errors
+///
+/// Returns the error of `out` if the banner can't be written.
+pub(crate) fn startup_info(
+    out: &mut impl Write,
+    addr: SocketAddr,
     store: &str,
     db_config: &db::Config,
     version: &str,
     startup_time: &Instant,
-) {
-    println!(
+) -> std::io::Result<()> {
+    writeln!(
+        out,
         "\n{:^12} {} {} {} {}\n {}",
         "mosaicod".on_purple().black().bold(),
         version.purple(),
@@ -38,37 +123,38 @@ pub fn startup_info(
         startup_time.elapsed().as_millis().to_string().bold(),
         "ms".dimmed(),
         "|".bold().purple()
-    );
+    )?;
 
-    if host.is_loopback() {
-        format_addr(true, format!("{}:{}", host, port).cyan().to_string());
-        format_addr(false, "use --host to expose".dimmed().to_string());
-    } else if host.is_unspecified() {
-        // List all machine's network interfaces.
-        let addrs = if_addrs::get_if_addrs().unwrap_or_default();
-        for interface in addrs {
-            if let IpAddr::V4(ip_v4) = interface.ip() {
-                format_addr(
-                    ip_v4.is_loopback(),
-                    format!("{}:{}", ip_v4, port).cyan().to_string(),
-                );
-            }
-        }
+    // The machine's network interfaces are only shown when the server listens on all of them.
+    let interfaces = if addr.ip().is_unspecified() {
+        if_addrs::get_if_addrs().unwrap_or_default()
     } else {
-        format_addr(false, format!("{}:{}", host, port).cyan().to_string());
+        Vec::new()
+    };
+    for (kind, shown) in banner_addrs(addr, interfaces.iter().map(if_addrs::Interface::ip)) {
+        format_addr(out, kind, &shown.cyan().to_string())?;
+    }
+    if addr.ip().is_loopback() {
+        format_addr(
+            out,
+            AddrKind::Network,
+            &"use --host to expose".dimmed().to_string(),
+        )?;
     }
 
-    println!(" {}", "|".bold().purple());
-    println!(" {} {:10} {}", "=".bold().purple(), "Store", store);
-    println!(
+    writeln!(out, " {}", "|".bold().purple())?;
+    writeln!(out, " {} {:10} {}", "=".bold().purple(), "Store", store)?;
+    writeln!(
+        out,
         " {} {:10} {}",
         "=".bold().purple(),
         "Database",
         db_config.db_url.to_string().yellow()
-    );
-    println!();
-    println!("{}", "Press Ctrl+C to stop.".dimmed());
-    println!();
+    )?;
+    writeln!(out)?;
+    writeln!(out, "{}", "Press Ctrl+C to stop.".dimmed())?;
+    writeln!(out)?;
+    out.flush()
 }
 
 pub fn error(err: impl AsRef<dyn PublicError + Send + Sync>) {

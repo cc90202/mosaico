@@ -1,7 +1,7 @@
 use std::net::{IpAddr, SocketAddr};
 
 use mosaicod_config::default;
-use mosaicod_core::{error::PublicResult as Result, types::auth::Permissions};
+use mosaicod_core::{Error, error::PublicResult as Result, types::auth::Permissions};
 use mosaicod_db as db;
 use mosaicod_ext as ext;
 use mosaicod_grpc_common as grpc_common;
@@ -9,7 +9,7 @@ use mosaicod_grpc_flight as grpc_flight;
 use mosaicod_hook as hook;
 use mosaicod_instance_registry::instance_heartbeat_loop;
 use mosaicod_store as store;
-use tonic::transport::Server as TonicServer;
+use tonic::transport::{Server as TonicServer, server::TcpIncoming};
 use tracing::{debug, error, info, warn};
 
 /// Mosaico server.
@@ -37,7 +37,7 @@ pub struct TlsConfig {
 pub struct Options {
     pub host: IpAddr,
 
-    /// Default port.
+    /// Port to listen on. `0` lets the operating system pick a free port.
     pub port: u16,
 
     /// If this option is `Some` the server will try to enable TLS.
@@ -90,7 +90,17 @@ impl Server {
 
     /// Start the server and wait for it to finish.
     ///
-    /// The `on_start` callback is called once the server has started.
+    /// The listening socket is bound first, so a port that is already in use fails the start
+    /// before anything else happens. The `on_start` callback is called once the socket is
+    /// bound and the gRPC server is ready to serve on it, and receives the address that was
+    /// actually bound (with port `0` the operating system picks the port). It is not called
+    /// if the server fails before that point. If it returns an error, the server is stopped
+    /// and that error is returned.
+    ///
+    /// If the gRPC server fails, the error is returned after all the background tasks have
+    /// stopped, so the process exits with an error instead of reporting success. A panic of
+    /// the gRPC server is handled the same way only in builds that unwind on panic: a build
+    /// that aborts on panic ends the process at the panic instead.
     ///
     /// `instance_id` is this process's entry in the instance registry (see `mosaicod ps`).
     /// The caller registers it before calling this and deregisters it once this returns. In
@@ -103,13 +113,24 @@ impl Server {
         on_start: F,
     ) -> Result<()>
     where
-        F: FnOnce(),
+        F: FnOnce(SocketAddr) -> Result<()>,
     {
         let shutdown = self.shutdown.clone();
 
         let opts = self.options.clone();
 
         let res: Result<()> = rt.block_on(async {
+            let addr = SocketAddr::new(opts.host, opts.port);
+            let incoming = bind(addr).map_err(|e| {
+                Error::invalid_configuration(
+                    "host and port".to_owned(),
+                    format!("cannot listen on {addr}: {e}"),
+                )
+            })?;
+            let local_addr = incoming.local_addr().map_err(|e| {
+                Error::internal(Some(format!("cannot read the bound address: {e}")))
+            })?;
+
             let server_store = self.store.clone();
             let server_db = self.db.clone();
             let hooks = hook::Dispatcher::spawn(server_db.clone(), shutdown.token())?;
@@ -120,24 +141,44 @@ impl Server {
                 shutdown.token(),
             ));
 
+            let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+            let flight_shutdown = shutdown.clone();
+
             // Create a thread in tokio runtime to handle flight requests
             let handle_flight = rt.spawn(async move {
                 debug!("grpc server starting");
-                if let Err(err) =
-                    serve(server_store, server_db, hooks, opts, Some(shutdown.clone())).await
-                {
-                    error!("{}", err);
-                }
-
-                shutdown.shutdown();
+                serve_on(
+                    incoming,
+                    server_store,
+                    server_db,
+                    hooks,
+                    opts,
+                    Some(flight_shutdown),
+                    move || {
+                        // The receiver is only gone if `start_and_wait` itself is.
+                        ready_tx.send(()).ok();
+                    },
+                )
+                .await
+                .map_err(Error::from)
             });
 
-            on_start();
+            // The sender is dropped without a message if the server fails before it is ready.
+            let mut reported = Ok(());
+            if ready_rx.await.is_ok() {
+                info!("grpc server listening on {local_addr}");
+                reported = on_start(local_addr);
+                if reported.is_err() {
+                    shutdown.shutdown();
+                }
+            }
 
-            let _ = handle_flight.await;
+            let served = task_result(handle_flight.await);
+            // Stop the background tasks however the server ended: a return, an error or a panic.
+            shutdown.shutdown();
             let _ = handle_heartbeat.await;
 
-            Ok(())
+            run_result(reported, served)
         });
 
         res?;
@@ -148,8 +189,90 @@ impl Server {
     }
 }
 
-/// Configures all gRPC services and start to serve requests.
-/// This function is blocking until a shutdown signal is received, if configured.
+/// Binds the listening socket for the gRPC server.
+///
+/// `TCP_NODELAY` is enabled on accepted connections, as tonic does when it binds the socket
+/// itself.
+fn bind(addr: SocketAddr) -> std::io::Result<TcpIncoming> {
+    Ok(TcpIncoming::bind(addr)?.with_nodelay(Some(true)))
+}
+
+/// The result of the gRPC server task, or an error if the task panicked.
+fn task_result(
+    joined: std::result::Result<std::result::Result<(), Error>, tokio::task::JoinError>,
+) -> std::result::Result<(), Error> {
+    joined.unwrap_or_else(|e| {
+        Err(Error::internal(Some(format!(
+            "grpc server task failed: {e}"
+        ))))
+    })
+}
+
+/// The result of a server run, given the one of the startup callback and the one of the gRPC
+/// server.
+///
+/// The error of the startup callback comes first. When both failed, the error of the gRPC
+/// server is logged, so that it is not lost.
+fn run_result(reported: Result<()>, served: std::result::Result<(), Error>) -> Result<()> {
+    if let (Err(_), Err(e)) = (&reported, &served) {
+        error!("grpc server failed while stopping: {e}");
+    }
+
+    reported?;
+    served?;
+
+    Ok(())
+}
+
+/// Why [`serve_on`] failed.
+#[derive(Debug)]
+enum ServeError {
+    /// The TLS certificate or the private key can't be read or parsed.
+    Tls(String),
+    /// The services can't be configured, or serving failed.
+    Serve(String),
+}
+
+impl From<ServeError> for Error {
+    fn from(err: ServeError) -> Self {
+        match err {
+            ServeError::Tls(why) => {
+                Self::invalid_configuration("TLS certificate and private key".to_owned(), why)
+            }
+            ServeError::Serve(why) => Self::internal(Some(why)),
+        }
+    }
+}
+
+/// Creates the gRPC server builder, with TLS enabled when `tls` is set.
+///
+/// Fails, with the cause, if the certificate or the private key can't be read or parsed.
+fn server_builder(tls: Option<&TlsConfig>) -> std::result::Result<TonicServer, String> {
+    let builder = TonicServer::builder();
+    let Some(tls) = tls else {
+        return Ok(builder);
+    };
+    let config = ext::tonic::load_tls_config(&tls.certificate_file, &tls.private_key_file)?;
+    builder.tls_config(config).map_err(|e| error_chain(&e))
+}
+
+/// Formats `err` followed by its chain of sources.
+///
+/// Some errors, tonic's transport error among them, only display their kind and keep the
+/// actual cause in `source()`.
+fn error_chain(err: &dyn std::error::Error) -> String {
+    let mut msg = err.to_string();
+    let mut source = err.source();
+    while let Some(cause) = source {
+        msg.push_str(": ");
+        msg.push_str(&cause.to_string());
+        source = cause.source();
+    }
+    msg
+}
+
+/// Configures all gRPC services and serves requests.
+/// Resolves when a shutdown signal is received, if configured.
 pub async fn serve(
     store: store::StoreRef,
     db: db::Database,
@@ -157,9 +280,30 @@ pub async fn serve(
     opts: Options,
     shutdown: Option<grpc_common::ShutdownNotifier>,
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-    let addr = SocketAddr::new(opts.host, opts.port);
+    let incoming = bind(SocketAddr::new(opts.host, opts.port))?;
+    serve_on(incoming, store, db, hooks, opts, shutdown, || {})
+        .await
+        .map_err(|e| match e {
+            ServeError::Tls(why) | ServeError::Serve(why) => why.into(),
+        })
+}
 
-    let mut grpc_flight_svc = grpc_flight::Service::try_new(store, db.clone(), hooks)?;
+/// Configures all gRPC services and serves requests on an already bound socket.
+/// Resolves when a shutdown signal is received, if configured.
+///
+/// `ready` is called once the services are configured, right before serving starts: past
+/// that point only the serving itself can fail.
+async fn serve_on(
+    incoming: TcpIncoming,
+    store: store::StoreRef,
+    db: db::Database,
+    hooks: hook::Dispatcher,
+    opts: Options,
+    shutdown: Option<grpc_common::ShutdownNotifier>,
+    ready: impl FnOnce(),
+) -> std::result::Result<(), ServeError> {
+    let mut grpc_flight_svc =
+        grpc_flight::Service::try_new(store, db.clone(), hooks).map_err(ServeError::Serve)?;
 
     if opts.enable_api_key_management {
         grpc_flight_svc.enable_api_key_manegement();
@@ -175,17 +319,9 @@ pub async fn serve(
     }
     let layer = tower::ServiceBuilder::new().layer(auth_layer).into_inner();
 
-    let mut builder = TonicServer::builder();
+    let builder = server_builder(opts.tls.as_ref()).map_err(ServeError::Tls)?;
 
-    let mut tls_enabled = false;
-
-    if let Some(tls) = opts.tls {
-        builder = builder.tls_config(ext::tonic::load_tls_config(
-            &tls.certificate_file,
-            &tls.private_key_file,
-        )?)?;
-        tls_enabled = true;
-    }
+    let tls_enabled = opts.tls.is_some();
 
     if !tls_enabled {
         warn!("TLS is currently disabled. Traffic is being sent unencrypted.");
@@ -218,18 +354,27 @@ pub async fn serve(
 
     let server = builder.layer(layer).add_service(flight_svc);
 
-    if let Some(shutdown_notifier) = shutdown {
+    ready();
+
+    let served = if let Some(shutdown_notifier) = shutdown {
         server
-            .serve_with_shutdown(addr, async {
+            .serve_with_incoming_shutdown(incoming, async {
                 shutdown_notifier.wait_for_shutdown().await;
                 debug!("received shutdown notification");
             })
-            .await?;
+            .await
     } else {
-        server.serve(addr).await?;
-    }
+        server.serve_with_incoming(incoming).await
+    };
 
-    Ok(())
+    serve_result(served)
+}
+
+/// The result of serving the requests, with the cause of the failure if it failed.
+fn serve_result(
+    served: std::result::Result<(), tonic::transport::Error>,
+) -> std::result::Result<(), ServeError> {
+    served.map_err(|e| ServeError::Serve(error_chain(&e)))
 }
 
 #[cfg(test)]
@@ -294,7 +439,7 @@ mod tests {
                 .instance_id;
 
             // "123.123.123.123" is a valid IP address, but no interface has this IP associated.
-            // So `serve()` fails immediately while parsing the bind address.
+            // So binding the listening socket fails immediately.
             let mut server = Server::new(
                 "123.123.123.123".parse().unwrap(),
                 0,
@@ -302,9 +447,9 @@ mod tests {
                 (*test_db).clone(),
             );
 
-            let result = server.start_and_wait(&rt, instance_id, || {});
+            let result = server.start_and_wait(&rt, instance_id, |_| Ok(()));
             // The receiver may already be gone if the test failed on the timeout below.
-            let _ = tx.send(result.is_ok());
+            let _ = tx.send(result.is_err());
         });
 
         let completed = rx.recv_timeout(StdDuration::from_secs(60));
@@ -316,7 +461,7 @@ mod tests {
         );
         assert!(
             completed.unwrap(),
-            "start_and_wait() should return Ok(()) even when the flight server fails to start"
+            "start_and_wait() should return an error when the flight server fails to start"
         );
 
         handle.join().expect("start_and_wait thread panicked");

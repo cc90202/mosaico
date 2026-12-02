@@ -1,5 +1,4 @@
 use std::net::IpAddr;
-use std::num::NonZero;
 use std::thread;
 
 use clap::Args;
@@ -13,6 +12,32 @@ use tracing::{debug, info, warn};
 
 use crate::{Context, Execute, common, print};
 
+/// What `mosaicod server` writes on its standard output once it listens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StartupReport {
+    /// The startup banner.
+    Banner,
+    /// A JSON record with the address the server listens on.
+    ListeningRecord,
+    /// Nothing.
+    Nothing,
+}
+
+impl StartupReport {
+    /// The report of a server that was asked to listen on `requested_port`.
+    ///
+    /// With the JSON output format there is no banner, and the address is reported only when
+    /// the operating system picked the port (`requested_port` is `0`): it can't be known
+    /// otherwise.
+    fn of(json_format: bool, requested_port: u16) -> Self {
+        match (json_format, requested_port) {
+            (false, _) => Self::Banner,
+            (true, 0) => Self::ListeningRecord,
+            (true, _) => Self::Nothing,
+        }
+    }
+}
+
 /// Start the mosaicod server.
 #[derive(Args, Debug)]
 pub struct Server {
@@ -21,9 +46,11 @@ pub struct Server {
     #[arg(long)]
     pub host: Option<IpAddr>,
 
-    /// Defines the port to listen on. Defaults to MOSAICOD_PORT, then `6726`.
+    /// Defines the port to listen on. Defaults to MOSAICOD_PORT, then `6726`. Use `0` to let
+    /// the operating system pick a free port; the address actually bound is printed at startup.
+    /// `0` is accepted by this option only, not by MOSAICOD_PORT or the configuration file.
     #[arg(long)]
-    pub port: Option<NonZero<u16>>,
+    pub port: Option<u16>,
 }
 
 fn tls_config() -> grpc::TlsConfig {
@@ -41,8 +68,9 @@ impl Execute for Server {
 
 /// Start mosaicod server.
 ///
-/// If `json_log` is enabled logs will be formatted in JSON format and startup info
-/// are hidden.
+/// If `json_format` is enabled logs are formatted in JSON format and the startup info is not
+/// printed. With port `0`, a JSON record with the address the server listens on is printed
+/// instead.
 fn server(args: Server, json_format: bool) -> Result<()> {
     info!("startup multi-threaded runtime");
     let rt = common::init_runtime()?;
@@ -70,7 +98,7 @@ fn server(args: Server, json_format: bool) -> Result<()> {
     let db = common::init_db(&rt, &db_config)?;
 
     let host = args.host.unwrap_or(params.host.value);
-    let port = args.port.unwrap_or(params.port.value).get();
+    let port = args.port.unwrap_or_else(|| params.port.value.get());
 
     let mut server = grpc::Server::new(host, port, store, db.clone());
 
@@ -117,17 +145,25 @@ fn server(args: Server, json_format: bool) -> Result<()> {
     // declared after `rt`.
     let _usage = common::init_usage_reporting(&rt, &db, instance_id);
 
-    let result = server.start_and_wait(&rt, instance_id, || {
-        if !json_format {
-            print::startup_info(
-                &host,
-                port,
+    let report = StartupReport::of(json_format, port);
+
+    let result = server.start_and_wait(&rt, instance_id, |addr| {
+        let mut out = std::io::stdout().lock();
+        match report {
+            StartupReport::Banner => print::startup_info(
+                &mut out,
+                addr,
                 &store_display_name,
                 &db_config,
                 &default::version(),
                 common::startup_time(),
-            );
+            ),
+            StartupReport::ListeningRecord => print::startup_json(&mut out, addr),
+            StartupReport::Nothing => Ok(()),
         }
+        .map_err(|e| {
+            core::Error::internal(Some(format!("cannot report the listening address: {e}"))).into()
+        })
     });
 
     // Deregistered even when the server failed, so that its row doesn't linger as stale

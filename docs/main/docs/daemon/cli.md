@@ -17,8 +17,15 @@ mosaicod server [OPTIONS]
 | Option | Default | Description |
 | :--- | --- | :--- |
 | `--host <HOST>` | `MOSAICOD_HOST`, then `127.0.0.1` |  IP address to bind to. Must be a valid IP address, e.g. `0.0.0.0` to listen on every network interface. |
-| `--port <PORT>` | `MOSAICOD_PORT`, then `6726` | Port to listen on. |
+| `--port <PORT>` | `MOSAICOD_PORT`, then `6726` | Port to listen on. `0` lets the operating system pick a free port; the address actually bound is printed at startup. `0` is accepted by this option only, not by `MOSAICOD_PORT` or the configuration file. |
 
+The address the server listens on is shown in the startup banner. With `--log-format json` the banner is not printed. In that case, when `--port 0` is used, the address is reported by a JSON record on the standard output, whatever the log level. The record has the same keys as the log records, and the address is in `fields.address`:
+
+```json
+{"timestamp":"2026-12-02T10:00:00.000000Z","level":"INFO","fields":{"message":"listening","address":"127.0.0.1:42527"},"target":"mosaicod_commands::print"}
+```
+
+If the server cannot listen on the address, or stops because of an error, `mosaicod server` prints the error and exits with a non-zero code.
 
 ## mosaicod cleanup
 
