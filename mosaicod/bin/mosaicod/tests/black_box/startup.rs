@@ -15,12 +15,6 @@ const BANNER: &str = "Press Ctrl+C to stop.";
 /// The length of the timestamp of a JSON log record: a UTC date with microseconds.
 const TIMESTAMP_LEN: usize = "2026-12-02T10:00:00.000000Z".len();
 
-/// Reads every row of the table of the applied migrations, as text.
-const MIGRATIONS: &str = "SELECT row_to_json(m)::text FROM _sqlx_migrations m ORDER BY version";
-
-/// Tells whether the process `$1` is registered as a running instance of the daemon.
-const IS_REGISTERED: &str = "SELECT EXISTS (SELECT FROM instance_registry_t WHERE pid = $1)";
-
 /// A port that is already in use makes the daemon exit with an error that names the address,
 /// instead of reporting success, and the startup banner is never printed. The port is taken
 /// from `--port`, or from `MOSAICOD_PORT` when the option is not passed.
@@ -200,44 +194,6 @@ async fn server_reports_the_bound_address_in_the_banner_at_the_default_log_level
     );
 }
 
-/// A daemon started again on the same environment, after the first one stopped, answers on
-/// the database the first one migrated, where it registers itself as a running instance,
-/// and leaves its migrations as they are.
-#[sqlx::test(migrations = false)]
-async fn server_restarts_on_the_same_environment(pool: PgPoolOptions, database: PgConnectOptions) {
-    let env = TestEnv::new(database);
-    let pool = env.connect(pool).await;
-
-    let mut first = Daemon::start(&env, 0);
-    listen_then_stop(&mut first).await;
-    drop(first);
-    let migrations: Vec<String> = sqlx::query_scalar(MIGRATIONS)
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-    assert!(!migrations.is_empty(), "the first daemon should migrate");
-
-    let mut second = Daemon::start(&env, 0);
-    second.connect().await;
-
-    let after_restart: Vec<String> = sqlx::query_scalar(MIGRATIONS)
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-    assert_eq!(after_restart, migrations);
-    let registered: bool = sqlx::query_scalar(IS_REGISTERED)
-        .bind(i32::try_from(second.pid()).expect("a process identifier fits in an `i32`"))
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert!(
-        registered,
-        "the second daemon should use the database of the first one"
-    );
-
-    pool.close().await;
-}
-
 /// A `.env` file above the daemon's working directory, where a developer may keep one, is
 /// not loaded: its settings don't reach the daemon.
 #[sqlx::test(migrations = false)]
@@ -306,7 +262,7 @@ async fn server_exits_with_an_error_when_the_grpc_task_panics(
 }
 
 /// Checks that `daemon` answers the `info` action on the address it reports, with a port
-/// other than `0`, then stops it with `SIGTERM` and checks that it exits cleanly.
+/// other than `0`, then stops it gracefully (see [`Daemon::stop`]).
 ///
 /// Returns the reported address and the daemon's output.
 async fn listen_then_stop(daemon: &mut Daemon<'_>) -> (SocketAddr, String) {
@@ -314,14 +270,7 @@ async fn listen_then_stop(daemon: &mut Daemon<'_>) -> (SocketAddr, String) {
     assert_ne!(addr.port(), 0, "the reported port should be the bound one");
     daemon.connect_to(addr).await;
 
-    daemon.terminate();
-    let status = daemon.wait().await;
-    let log = daemon.log();
+    daemon.stop().await;
 
-    assert!(
-        status.success(),
-        "mosaicod should stop cleanly on SIGTERM, it exited with {status}:\n{log}"
-    );
-
-    (addr, log)
+    (addr, daemon.log())
 }

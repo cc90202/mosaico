@@ -1,6 +1,7 @@
 //! Helpers to run `mosaicod server` as a child process.
 
 use std::ffi::OsString;
+use std::fmt;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::marker::PhantomData;
@@ -20,7 +21,7 @@ use crate::env::{self, TestEnv};
 /// How long a test waits for the daemon before failing.
 pub const TIMEOUT: Duration = Duration::from_secs(60);
 
-/// How often the daemon's state is polled.
+/// How often the daemon's output is read while waiting for it.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// What comes before the address in the `grpc server listening on <addr>` log line.
@@ -58,6 +59,38 @@ pub struct Daemon<'env> {
     /// The daemon uses the database and the store of its [`TestEnv`], which must outlive it.
     test_env: PhantomData<&'env TestEnv>,
 }
+
+/// Why a daemon that was asked to stop did not stop gracefully.
+#[derive(Debug, PartialEq, Eq)]
+enum StopError {
+    /// The daemon had already exited before `SIGTERM` was sent: whatever its exit status,
+    /// the signal did not stop it.
+    AlreadyExited(ExitStatus),
+    /// The command that sends `SIGTERM` did not end by the deadline, and was killed.
+    NotSignaledInTime,
+    /// The daemon was not seen to exit by the deadline: it was still running, or it exited
+    /// later.
+    NotExitedInTime,
+    /// The daemon exited, but not with the exit code `0`.
+    Exited(ExitStatus),
+}
+
+impl fmt::Display for StopError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::AlreadyExited(status) => {
+                write!(f, "it had already exited with {status} before the signal")
+            }
+            Self::NotSignaledInTime => {
+                write!(f, "the signal could not be sent by the deadline")
+            }
+            Self::NotExitedInTime => write!(f, "it was not seen to exit by the deadline"),
+            Self::Exited(status) => write!(f, "it exited with {status}, not with the code 0"),
+        }
+    }
+}
+
+impl std::error::Error for StopError {}
 
 /// A log file that captures one output stream of the daemon. The file is removed when this
 /// value is dropped, also when the daemon could not be started.
@@ -148,25 +181,41 @@ impl<'env> Daemon<'env> {
             test = test_env.name(),
             number = STARTED.fetch_add(1, Ordering::Relaxed)
         );
-        let (stdout, out) = Capture::create(&name, "out");
-        let (stderr, err) = Capture::create(&name, "err");
-
         let mut command = Command::new(env!("CARGO_BIN_EXE_mosaicod"));
         command.args(["server", "--host", "127.0.0.1"]);
         if let Some(port) = port {
             command.args(["--port", &port.to_string()]);
         }
-        let child = command
+        command
             .env_clear()
             .envs(daemon_environment(std::env::vars_os(), test_env, vars))
             // The daemon loads a `.env` file from its working directory or from a parent of
             // it: this directory holds an empty one, so the developer's files are not loaded.
-            .current_dir(test_env.working_dir())
+            .current_dir(test_env.working_dir());
+
+        Self::spawn(&name, &mut command)
+    }
+
+    /// Runs `command` as the daemon `name`: without a standard input, and with its standard
+    /// output and standard error captured in the log files of that name.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the log files can't be created or the command can't be started.
+    fn spawn(name: &str, command: &mut Command) -> Self {
+        let (stdout, out) = Capture::create(name, "out");
+        let (stderr, err) = Capture::create(name, "err");
+        let child = command
             .stdin(Stdio::null())
             .stdout(out)
             .stderr(err)
             .spawn()
-            .expect("failed to start mosaicod");
+            .unwrap_or_else(|e| {
+                panic!(
+                    "failed to start {program}: {e}",
+                    program = command.get_program().display()
+                )
+            });
 
         Self {
             child,
@@ -195,7 +244,7 @@ impl<'env> Daemon<'env> {
     }
 
     /// The identifier of the daemon's process.
-    pub fn pid(&self) -> u32 {
+    fn pid(&self) -> u32 {
         self.child.id()
     }
 
@@ -266,13 +315,29 @@ impl<'env> Daemon<'env> {
         }
     }
 
-    /// Asks the daemon to stop with `SIGTERM`.
-    pub fn terminate(&self) {
-        let status = Command::new("kill")
+    /// Asks the daemon to stop with `SIGTERM`, sent by the `kill` command. The daemon must not
+    /// have been seen to exit: its process identifier would no longer be its own.
+    ///
+    /// Returns whether the command ended by `deadline`: one that did not is killed, and
+    /// waited for, so that it doesn't go on after this call.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the command can't be started or fails.
+    async fn terminate(&self, deadline: Instant) -> bool {
+        let mut kill = Command::new("kill")
             .args(["-TERM", &self.pid().to_string()])
-            .status()
+            .spawn()
             .expect("failed to run kill");
+        let Some(status) = exit_by(&mut kill, deadline).await else {
+            // The command may already have exited: errors are irrelevant here.
+            kill.kill().ok();
+            kill.wait().ok();
+            return false;
+        };
         assert!(status.success(), "kill -TERM failed with {status}");
+
+        true
     }
 
     /// Waits for the daemon to exit and returns its exit status.
@@ -281,17 +346,53 @@ impl<'env> Daemon<'env> {
     ///
     /// Panics, with the daemon's output, if the timeout expires first.
     pub async fn wait(&mut self) -> ExitStatus {
-        let deadline = Instant::now() + TIMEOUT;
-        loop {
-            if let Some(status) = self.child.try_wait().expect("failed to poll mosaicod") {
-                return status;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "mosaicod did not exit in time:\n{log}",
+        self.wait_by(Instant::now() + TIMEOUT).await
+    }
+
+    /// Like [`Daemon::wait`], waiting until `deadline` instead of for the timeout.
+    async fn wait_by(&mut self, deadline: Instant) -> ExitStatus {
+        match exit_by(&mut self.child, deadline).await {
+            Some(status) => status,
+            None => panic!("mosaicod did not exit in time:\n{log}", log = self.log()),
+        }
+    }
+
+    /// Stops the daemon gracefully: asks it to stop with `SIGTERM` and waits until it exits
+    /// with the exit code `0`.
+    ///
+    /// # Panics
+    ///
+    /// Panics, with the daemon's output, if the daemon had already exited, if it is not seen
+    /// to exit before the timeout expires, so a daemon that only a forced kill would end
+    /// fails the test, or if it exits in any other way than with the exit code `0`.
+    pub async fn stop(&mut self) {
+        self.stop_by(Instant::now() + TIMEOUT).await;
+    }
+
+    /// Like [`Daemon::stop`], waiting until `deadline` instead of for the timeout.
+    async fn stop_by(&mut self, deadline: Instant) {
+        if let Err(e) = self.try_stop_by(deadline).await {
+            panic!(
+                "mosaicod did not stop gracefully on SIGTERM: {e}\n{log}",
                 log = self.log()
             );
-            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+    }
+
+    /// Like [`Daemon::stop_by`], returning the reason of a failure instead of panicking. A
+    /// daemon that is still running at `deadline` is left running, and one that had already
+    /// exited is sent no signal.
+    async fn try_stop_by(&mut self, deadline: Instant) -> Result<(), StopError> {
+        if let Some(status) = self.child.try_wait().expect("failed to poll mosaicod") {
+            return Err(StopError::AlreadyExited(status));
+        }
+        if !self.terminate(deadline).await {
+            return Err(StopError::NotSignaledInTime);
+        }
+        match exit_by(&mut self.child, deadline).await {
+            None => Err(StopError::NotExitedInTime),
+            Some(status) if status.code() == Some(0) => Ok(()),
+            Some(status) => Err(StopError::Exited(status)),
         }
     }
 }
@@ -359,6 +460,23 @@ fn daemon_environment(
                 .map(|(name, value)| (name.into(), value.into())),
         )
         .collect()
+}
+
+/// Waits for `child` to exit and returns its exit status, or `None` if the process is not
+/// seen to exit by `deadline`: an exit that is seen later doesn't count.
+///
+/// The process is looked at every [`POLL_INTERVAL`] and the wait ends at `deadline`, so the
+/// deadline is on when the exit is seen: an exit in the last interval before it may be missed.
+async fn exit_by(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
+    loop {
+        let status = child.try_wait().expect("failed to poll the process");
+        // The time is read after the poll, so what the poll saw was true by the deadline.
+        let left = deadline.checked_duration_since(Instant::now())?;
+        if status.is_some() {
+            return status;
+        }
+        tokio::time::sleep(POLL_INTERVAL.min(left)).await;
+    }
 }
 
 /// Connects a Flight client to `addr` and checks that the daemon answers the `info` action

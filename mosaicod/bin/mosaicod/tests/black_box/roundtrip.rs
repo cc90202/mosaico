@@ -1,16 +1,13 @@
 //! Data uploaded over Flight is read back unchanged over Flight.
 
-use std::sync::Arc;
-
 use ::tests::{actions, batches};
 use arrow::array::RecordBatch;
-use arrow::datatypes::{Field, Schema};
 use mosaicod_core::types;
-use mosaicod_ext::arrow::testing::dummy_batch;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use crate::daemon::{self, Daemon};
 use crate::env::TestEnv;
+use crate::transfer;
 
 /// The sequence the scenarios work on.
 const SEQUENCE: &str = "roundtrip";
@@ -28,35 +25,6 @@ const MAX_BATCH_ROWS: usize = 4_096;
 /// have more rows than [`MAX_BATCH_ROWS`], so the daemon can't return them as they were
 /// uploaded.
 const BATCH_ROWS: [usize; 3] = [5_000, 1, 12_000];
-
-/// The timestamp of the first uploaded row.
-const FIRST_TIMESTAMP: i64 = 10_000;
-
-/// The distance between the timestamps of two consecutive rows.
-const TIMESTAMP_STEP: i64 = 5;
-
-/// `batch` with an entry added to the metadata of its schema and one to the metadata of each
-/// of its fields, as a client can do. Each field gets a value of its own, so metadata that
-/// moves from a field to another is a difference.
-fn with_client_metadata(batch: RecordBatch) -> RecordBatch {
-    let fields: Vec<Field> = batch
-        .schema()
-        .fields()
-        .iter()
-        .map(|field| {
-            let mut metadata = field.metadata().clone();
-            metadata.insert("unit".to_owned(), format!("unit of {}", field.name()));
-            field.as_ref().clone().with_metadata(metadata)
-        })
-        .collect();
-    let mut metadata = batch.schema().metadata().clone();
-    metadata.insert("client_key".to_owned(), "client_value".to_owned());
-    let schema = Schema::new_with_metadata(fields, metadata);
-
-    batch
-        .with_schema(Arc::new(schema))
-        .expect("adding metadata should keep the columns")
-}
 
 /// Batches uploaded to a topic of a new sequence are read back, after the session is
 /// finalized, with the schema and the rows that were sent, metadata included, in the same
@@ -77,59 +45,19 @@ async fn uploaded_batches_are_read_back_unchanged(
     );
     let mut client = daemon.connect().await;
 
-    let mut first_row = 0;
-    let sent = BATCH_ROWS.map(|rows| {
-        let batch = dummy_batch(
-            rows,
-            FIRST_TIMESTAMP + first_row * TIMESTAMP_STEP,
-            TIMESTAMP_STEP,
-            first_row,
-            1,
-        );
-        first_row += i64::try_from(rows).unwrap();
-        with_client_metadata(batch)
-    });
+    let sent = transfer::batches_to_upload(&BATCH_ROWS);
 
     // The requests have no timeout of their own: an answer that never ends must not block
     // the test.
     let (schema, received) = tokio::time::timeout(daemon::TIMEOUT, async {
-        actions::sequence_create(&mut client, SEQUENCE, "")
-            .await
-            .unwrap();
-        let (_, session) = actions::session_create(&mut client, SEQUENCE)
-            .await
-            .unwrap();
-        let topic = actions::topic_create(&mut client, &session, TOPIC, "")
-            .await
-            .unwrap();
-        let answers = actions::do_put_to_end(&mut client, &topic, TOPIC, sent.to_vec())
-            .await
-            .unwrap();
-        assert!(
-            answers.is_empty(),
-            "an upload should have no answer: {answers:?}"
-        );
-        actions::session_finalize(&mut client, &session)
-            .await
-            .unwrap();
+        let session = transfer::upload(&mut client, SEQUENCE, TOPIC, &sent).await;
         // The daemon refuses a second finalization only if it stored the first one.
         let again = actions::session_finalize(&mut client, &session)
             .await
             .unwrap_err();
         assert_eq!(again.code(), tonic::Code::FailedPrecondition, "{again}");
 
-        let schema = actions::get_schema(&mut client, TOPIC).await.unwrap();
-        let info = actions::get_flight_info(&mut client, TOPIC, None)
-            .await
-            .unwrap();
-        let [endpoint] = info.endpoint.as_slice() else {
-            panic!("a topic should have one endpoint: {info:?}");
-        };
-        let ticket = endpoint.ticket.clone().expect("the endpoint has no ticket");
-        let received = actions::do_get_with_ticket(&mut client, ticket)
-            .await
-            .unwrap();
-        (schema, received)
+        transfer::read_back(&mut client, TOPIC).await
     })
     .await
     .unwrap_or_else(|_| panic!("the round trip did not end in time:\n{}", daemon.log()));
@@ -166,7 +94,7 @@ async fn missing_topic_is_reported_as_not_found(_pool: PgPoolOptions, database: 
             &mut client,
             &types::Uuid::new(),
             MISSING_TOPIC,
-            vec![dummy_batch(1, FIRST_TIMESTAMP, TIMESTAMP_STEP, 0, 1)],
+            transfer::batches_to_upload(&[1]),
         )
         .await;
         (
