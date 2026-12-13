@@ -1130,6 +1130,14 @@ mod tests {
 
     /// Creates sequence, session and topic, and returns a writer for the topic.
     async fn create_topic_writer(context: &Context) -> (types::TopicLocator, HandleWriter) {
+        create_topic_writer_with_schema(context, test_schema()).await
+    }
+
+    /// Like [`create_topic_writer`], with a writer for batches of the given schema.
+    async fn create_topic_writer_with_schema(
+        context: &Context,
+        schema: SchemaRef,
+    ) -> (types::TopicLocator, HandleWriter) {
         let seq_locator = "test_sequence".parse::<types::SequenceLocator>().unwrap();
         sequence::try_create(context, &seq_locator, None)
             .await
@@ -1150,14 +1158,9 @@ mod tests {
         .await
         .unwrap();
 
-        let writer = writer(
-            context.clone(),
-            topic_locator.clone(),
-            &topic_uuid,
-            test_schema(),
-        )
-        .await
-        .unwrap();
+        let writer = writer(context.clone(), topic_locator.clone(), &topic_uuid, schema)
+            .await
+            .unwrap();
 
         (topic_locator, writer)
     }
@@ -1262,6 +1265,110 @@ mod tests {
             .finalize()
             .await
             .expect_err("Finalizing a topic of an aborted session must fail")
+            .error();
+        assert!(
+            matches!(err.kind(), core::ErrorKind::NotFound(_)),
+            "{err:?}"
+        );
+    }
+
+    fn mixed_schema() -> SchemaRef {
+        let mut fields = test_schema().fields().to_vec();
+        fields.push(Arc::new(arrow::datatypes::Field::new(
+            "label",
+            arrow::datatypes::DataType::Utf8,
+            false,
+        )));
+        Arc::new(arrow::datatypes::Schema::new(fields))
+    }
+
+    /// Returns a batch with numeric and textual columns, of the schema [`mixed_schema`].
+    fn mixed_batch(timestamps: &[i64]) -> arrow::array::RecordBatch {
+        let labels: Vec<String> = timestamps.iter().map(|t| format!("label {t}")).collect();
+        let mut columns = test_batch(timestamps).columns().to_vec();
+        columns.push(Arc::new(arrow::array::StringArray::from(labels)));
+        arrow::array::RecordBatch::try_new(mixed_schema(), columns).unwrap()
+    }
+
+    #[sqlx::test(migrator = "db::testing::MIGRATOR")]
+    async fn topic_record_chunk_rolls_back_chunk_when_stats_insert_fails(
+        pool: sqlx::Pool<db::DatabaseType>,
+    ) {
+        let (context, _store) = test_context_with_store(pool.clone());
+        let (locator, mut writer) = create_topic_writer_with_schema(&context, mixed_schema()).await;
+        let recorded = writer.write(mixed_batch(&[10, 20, 30])).await.unwrap();
+        writer.record_chunk(recorded).await.unwrap();
+        let failing = writer.write(mixed_batch(&[40, 50, 60])).await.unwrap();
+        let numeric_stats = fetch_count(&pool, "SELECT COUNT(*) FROM column_chunk_numeric_t").await;
+        let textual_stats = fetch_count(&pool, "SELECT COUNT(*) FROM column_chunk_textual_t").await;
+        assert!(
+            numeric_stats > 0 && textual_stats > 0,
+            "The recorded chunk must have numeric and textual statistics"
+        );
+
+        // Textual statistics are inserted last: the chunk row and the numeric statistics
+        // written before them are gone only if the whole chunk update is rolled back.
+        sqlx::query(
+            "ALTER TABLE column_chunk_textual_t \
+             ADD CONSTRAINT reject_textual_stats CHECK (false) NOT VALID",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let err = writer
+            .record_chunk(failing)
+            .await
+            .expect_err("Recording a chunk whose statistics can not be inserted must fail");
+        let details = format!("{err:?}");
+        assert!(
+            details.contains("column_chunk_textual_t") && details.contains("reject_textual_stats"),
+            "{details}"
+        );
+        assert!(
+            matches!(err.error().kind(), core::ErrorKind::Internal(_)),
+            "{err:?}"
+        );
+        let cx = &mut context.db.connection();
+        let topic_id = db::topic_find_by_locator(cx, &locator)
+            .await
+            .unwrap()
+            .topic_id;
+        assert_eq!(
+            db::topic_get_stats(cx, topic_id)
+                .await
+                .unwrap()
+                .chunks_count,
+            1
+        );
+        assert_eq!(
+            fetch_count(&pool, "SELECT COUNT(*) FROM column_chunk_numeric_t").await,
+            numeric_stats
+        );
+        assert_eq!(
+            fetch_count(&pool, "SELECT COUNT(*) FROM column_chunk_textual_t").await,
+            textual_stats
+        );
+    }
+
+    async fn fetch_count(pool: &sqlx::Pool<db::DatabaseType>, sql: &'static str) -> i64 {
+        sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    }
+
+    #[sqlx::test(migrator = "db::testing::MIGRATOR")]
+    async fn topic_record_chunk_fails_after_topic_delete(pool: sqlx::Pool<db::DatabaseType>) {
+        let (context, _store) = test_context_with_store(pool);
+        let (locator, mut writer) = create_topic_writer(&context).await;
+        let chunk = writer.write(test_batch(&[10, 20, 30])).await.unwrap();
+
+        delete(&context, &locator, types::allow_data_loss())
+            .await
+            .unwrap();
+
+        let err = writer
+            .record_chunk(chunk)
+            .await
+            .expect_err("Recording a chunk of a deleted topic must fail")
             .error();
         assert!(
             matches!(err.kind(), core::ErrorKind::NotFound(_)),
