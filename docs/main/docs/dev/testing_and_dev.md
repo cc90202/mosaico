@@ -57,6 +57,37 @@ cd mosaicod/crates/mosaicod-db-postgres
 cargo sqlx migrate run
 ```
 
+### SQLite Migrations and Query Cache
+
+The standalone SQLite adapter keeps its migrations and query metadata in `mosaicod/crates/mosaicod-db-sqlite`. Install SQLx CLI 0.9.1 with SQLite and TOML configuration support in a separate directory:
+
+```bash
+cargo install sqlx-cli --version "=0.9.1" --locked --no-default-features \
+    --features sqlite,sqlx-toml --root "$HOME/.local/sqlx-cli-sqlite"
+```
+
+Use the installed binary directly to create a temporary database, apply the migrations and prepare queries for the library and its tests. Set `CARGO` so that `sqlx prepare` can run Cargo.
+
+```bash
+(
+    set -eu
+    sqlx="$HOME/.local/sqlx-cli-sqlite/bin/sqlx"
+    CARGO=$(command -v cargo)
+    export CARGO
+    cd mosaicod/crates/mosaicod-db-sqlite
+    scratch=$(mktemp -d)
+    trap 'rm -rf -- "$scratch"' EXIT
+    unset DATABASE_URL SQLX_OFFLINE_DIR
+    export SQLX_OFFLINE=false SQLITE_DATABASE_URL="sqlite://$scratch/prepare.sqlite"
+    "$sqlx" database create
+    "$sqlx" migrate run
+    "$sqlx" prepare -- --tests --features testing
+    "$sqlx" prepare --check -- --tests --features testing
+)
+```
+
+Commit the generated cache from the SQLite adapter. Its `sqlx.toml` selects a separate URL for query verification, so its cache can be prepared independently of the PostgreSQL adapter.
+
 ### Execution
 
 You can execute the daemon directly from the source tree:

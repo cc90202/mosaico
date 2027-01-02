@@ -8,4 +8,8 @@ pub enum Error {
     /// An operation on the database failed.
     #[error("database operation failed")]
     BackendError(#[source] Box<dyn std::error::Error + Send + Sync>),
+
+    /// A schema migration failed.
+    #[error("database migration failed")]
+    MigrationError(#[source] Box<dyn std::error::Error + Send + Sync>),
 }

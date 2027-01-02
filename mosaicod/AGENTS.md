@@ -27,7 +27,7 @@ Internal crates live in `crates/`, the binary in `bin/mosaicod`, cross-crate int
 | `mosaicod-db-test-macros` | Test attribute for an isolated, migrated database. |
 | `mosaicod-db-model` | Database records and their conversions to domain types. |
 | `mosaicod-db-postgres` | PostgreSQL via sqlx: queries in `src/sql/pg_queries/`, migrations in `migrations/`. |
-| `mosaicod-db-sqlite` | Standalone SQLite adapter via sqlx. |
+| `mosaicod-db-sqlite` | Standalone SQLite adapter via sqlx, with its own migrations and offline query cache. |
 | `mosaicod-store`, `mosaicod-rw` | Object store wrapper, Parquet chunk read/write. |
 | `mosaicod-query-model` | Filter predicates, operators and validation shared by the protocol converters and query backends. |
 | `mosaicod-query` | Executes time series queries with DataFusion. |
@@ -48,7 +48,8 @@ Don't put logic in the gRPC crates that belongs in the facade, and inject depend
   cargo sqlx prepare
   ```
 
-- Create migrations with `cargo sqlx migrate add -t <snake_name>` in `crates/mosaicod-db-postgres`. Migrations are forward-only SQL with a leading `--` comment that explains the change. Tables use the `_t` suffix.
+- For SQLite cache preparation and migrations, follow the [developer guide](../docs/main/docs/dev/testing_and_dev.md#sqlite-migrations-and-query-cache).
+- In the adapter crate, create migrations with `cargo sqlx migrate add -t <snake_name>` for PostgreSQL or `"$HOME/.local/sqlx-cli-sqlite/bin/sqlx" migrate add -t <snake_name>` for SQLite. Migrations are forward-only SQL with a leading `--` comment that explains the change. Tables use the `_t` suffix.
 - Never modify a released migration, not even a comment: sqlx checksums make the daemon refuse to start.
 - Schema, config and store layout changes are breaking changes (see "Breaking changes" in the "Use conventional PR titles" section of `CONTRIBUTING.md`): document the upgrade steps in `docs/main/docs/daemon/migration.md`.
 - DB functions are free async functions named `<entity>_<verb>` (`api_key_create`, `session_find_by_id`) that usually take `exe: &mut impl AsExec`. New operations that must hold locks across statements take `tx: &mut Tx<'_>` so the locks last until commit or rollback. Use `Database::transaction()` for writes and `connection()` for reads.
@@ -74,7 +75,7 @@ Don't put logic in the gRPC crates that belongs in the facade, and inject depend
 
 ## Tests
 
-- Unit tests: `#[cfg(test)] mod tests` at the bottom of the source file. Use `#[db::testing::test]` when a database is needed through the selector, `#[sqlx::test]` with its migrator inside the PostgreSQL adapter, and zero-argument `#[sqlx::test]` with a temporary file inside the SQLite adapter. Use `#[tokio::test]` otherwise.
+- Unit tests: `#[cfg(test)] mod tests` at the bottom of the source file. Use `#[db::testing::test]` when a database is needed through the selector, `#[sqlx::test]` with its migrator inside the PostgreSQL adapter, and zero-argument `#[sqlx::test]` with a temporary file and explicit migrations inside the SQLite adapter. Use `#[tokio::test]` otherwise.
 - The weekly `miri` workflow runs the unit tests under Miri. A test that cannot run under Miri gets `#[cfg_attr(miri, ignore = "...")]` with the reason. This applies to PostgreSQL tests because sqlx calls `getpwuid_r`, which Miri does not emulate. It also applies to every test that runs code compiled from C, such as SQLite or aws-lc through the HTTP client.
 - Integration tests: `tests/contract/tests/` for tests shared by all backends, `tests/postgres/tests/` for PostgreSQL, `tests/sqlite/tests/` for standalone SQLite, and `tests/support/src/` for shared daemon fixtures. The contract and PostgreSQL suites enable the support crate's `testing` feature through their dev-dependencies. See `tests/README.md` for the layout and commands.
 - Test helpers in library crates sit behind `#[cfg(any(test, feature = "testing"))]`.

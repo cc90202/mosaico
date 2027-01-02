@@ -276,7 +276,7 @@ cargo deny --all-features --locked check bans licenses sources
 - `check_db_boundary.py` checks that production database dependencies stay behind the selector and the daemon builds with exactly one backend. It also checks the standalone SQLite adapter and its integration suite, which depends directly on that adapter for tests
 - The `cargo lint` alias is only a subset of these checks, not a replacement
 - `cargo doc` fails on any warning, private items included, so every intra-doc link must resolve
-- For changes to the SQLite adapter, also check its feature-gated API with `RUSTDOCFLAGS="-D warnings" cargo doc -p mosaicod-db-sqlite --features sqlite --no-deps --document-private-items`
+- For changes to the SQLite adapter, also check its feature-gated API with `RUSTDOCFLAGS="-D warnings" cargo doc -p mosaicod-db-sqlite --features testing --no-deps --document-private-items`
 
 **Python SDK and CLI**, from `sdk/python/`:
 

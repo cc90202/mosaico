@@ -13,11 +13,11 @@ sqlite = ["dep:sqlx", "dep:thiserror"]
 testing = ["sqlite"]
 
 [dependencies]
-sqlx = { workspace = true, optional = true, features = ["sqlite-bundled"] }
+sqlx = { workspace = true, optional = true, features = ["sqlite-bundled", "sqlx-toml"] }
 thiserror = { workspace = true, optional = true }
 
 [dev-dependencies]
-sqlx = { workspace = true, features = ["sqlite-bundled"] }
+sqlx = { workspace = true, features = ["sqlite-bundled", "sqlx-toml"] }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
 

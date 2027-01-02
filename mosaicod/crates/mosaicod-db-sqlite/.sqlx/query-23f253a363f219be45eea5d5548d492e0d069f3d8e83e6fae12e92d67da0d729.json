@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO sequence_t (locator_name, creation_unix_tstamp) VALUES (?1, ?2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "23f253a363f219be45eea5d5548d492e0d069f3d8e83e6fae12e92d67da0d729"
+}

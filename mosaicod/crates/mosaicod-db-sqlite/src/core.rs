@@ -7,11 +7,12 @@ use crate::Error;
 
 // A single connection serializes access within each pool only.
 const MAX_CONNECTIONS: u32 = 1;
+static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 /// A connection pool for a SQLite database file.
 #[cfg_attr(test, derive(Debug))]
 pub struct Database {
-    pool: SqlitePool,
+    pub(crate) pool: SqlitePool,
 }
 
 impl Database {
@@ -46,6 +47,48 @@ impl Database {
         Ok(Self { pool })
     }
 
+    /// Applies pending migrations to the database.
+    ///
+    /// Callers must serialize migrations against the same database file.
+    /// On error, earlier migrations remain applied. The history table may exist
+    /// and the current migration may already have committed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MigrationError`] if applying or recording a migration fails
+    /// or the recorded history does not match the embedded migrations.
+    ///
+    /// # Panics
+    ///
+    /// Panics outside a Tokio runtime.
+    pub async fn migrate(&self) -> Result<(), Error> {
+        MIGRATOR
+            .run(&self.pool)
+            .await
+            .map_err(|error| Error::MigrationError(Box::new(error)))
+    }
+
+    /// Opens or creates the database at an absolute path and applies pending migrations.
+    ///
+    /// Serialize calls against the same file. If migration fails, the file may
+    /// remain with the changes described in [`Self::migrate`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors documented by [`Self::connect`] and [`Self::migrate`].
+    ///
+    /// # Panics
+    ///
+    /// Panics when trying to open a file outside a Tokio runtime.
+    pub async fn try_new(path: &Path) -> Result<Self, Error> {
+        let database = Self::connect(path).await?;
+        if let Err(error) = database.migrate().await {
+            database.close().await;
+            return Err(error);
+        }
+        Ok(database)
+    }
+
     /// Closes the connection pool and waits for its connections to be returned.
     pub async fn close(self) {
         self.pool.close().await;
@@ -54,6 +97,8 @@ impl Database {
 
 #[cfg(test)]
 mod tests {
+    use sqlx::migrate::MigrateError;
+
     use super::*;
 
     #[sqlx::test]
@@ -150,6 +195,140 @@ mod tests {
             .await
             .expect("read persisted data");
         assert_eq!(value, 42);
+        database.close().await;
+    }
+
+    #[sqlx::test]
+    #[cfg_attr(miri, ignore = "Miri cannot execute SQLite C code")]
+    async fn applies_migrations_once() {
+        let directory = tempfile::tempdir().expect("create temporary directory");
+        let path = directory.path().join("database.sqlite");
+        let database = Database::connect(&path).await.expect("open database");
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'sequence_t')",
+        )
+        .fetch_one(&database.pool)
+        .await
+        .expect("inspect schema");
+        assert!(!exists);
+        database.migrate().await.expect("apply migration");
+        crate::testing::sequence_insert(&database, "sequence", 42)
+            .await
+            .expect("insert fixture");
+        database.migrate().await.expect("repeat migrations");
+        let history: Vec<(i64, bool)> =
+            sqlx::query_as("SELECT version, success FROM _sqlx_migrations ORDER BY version")
+                .fetch_all(&database.pool)
+                .await
+                .expect("read migration history");
+        let expected: Vec<_> = MIGRATOR
+            .iter()
+            .map(|migration| (migration.version, true))
+            .collect();
+        assert_eq!(history, expected);
+        let timestamp: i64 = sqlx::query_scalar(
+            "SELECT creation_unix_tstamp FROM sequence_t WHERE locator_name = 'sequence'",
+        )
+        .fetch_one(&database.pool)
+        .await
+        .expect("read persisted timestamp");
+        assert_eq!(timestamp, 42);
+        database.close().await;
+    }
+
+    #[sqlx::test]
+    #[cfg_attr(miri, ignore = "Miri cannot execute SQLite C code")]
+    async fn preserves_conflicting_schema_on_migration_failure() {
+        let directory = tempfile::tempdir().expect("create temporary directory");
+        let path = directory.path().join("database.sqlite");
+        let database = Database::connect(&path).await.expect("open database");
+        sqlx::query("CREATE TABLE sequence_t (value INTEGER NOT NULL)")
+            .execute(&database.pool)
+            .await
+            .expect("create conflicting schema");
+        sqlx::query("INSERT INTO sequence_t VALUES (42)")
+            .execute(&database.pool)
+            .await
+            .expect("insert data");
+        database.close().await;
+        let result = Database::try_new(&path).await;
+        let Err(Error::MigrationError(source)) = result else {
+            panic!("expected a migration error");
+        };
+        assert!(matches!(source.downcast_ref::<MigrateError>(),
+            Some(MigrateError::ExecuteMigration(_, version))
+                if *version == MIGRATOR.iter().next().expect("migration").version));
+        let database = Database::connect(&path).await.expect("reopen database");
+        let recorded: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations")
+            .fetch_one(&database.pool)
+            .await
+            .expect("read migration history");
+        assert_eq!(recorded, 0);
+        let value: i64 = sqlx::query_scalar("SELECT value FROM sequence_t")
+            .fetch_one(&database.pool)
+            .await
+            .expect("read preserved data");
+        assert_eq!(value, 42);
+        database.close().await;
+    }
+
+    #[sqlx::test]
+    #[cfg_attr(miri, ignore = "Miri cannot execute SQLite C code")]
+    async fn preserves_invalid_database_contents() {
+        const SQLITE_NOTADB: i32 = 26;
+
+        let directory = tempfile::tempdir().expect("create temporary directory");
+        let path = directory.path().join("database.sqlite");
+        let contents = [b'x'; 128];
+        std::fs::write(&path, contents).expect("write non-database contents");
+        let Err(Error::MigrationError(source)) = Database::try_new(&path).await else {
+            panic!("expected a migration error");
+        };
+        let Some(MigrateError::Execute(error)) = source.downcast_ref() else {
+            panic!("expected a database error while initializing migration history");
+        };
+        let code = error
+            .as_database_error()
+            .and_then(|error| error.code())
+            .and_then(|code| code.parse::<i32>().ok());
+        assert_eq!(code.map(|code| code & 0xff), Some(SQLITE_NOTADB));
+        assert_eq!(
+            std::fs::read(path).expect("read original contents"),
+            contents
+        );
+    }
+
+    #[sqlx::test]
+    #[cfg_attr(miri, ignore = "Miri cannot execute SQLite C code")]
+    async fn rejects_changed_migration_checksum() {
+        let directory = tempfile::tempdir().expect("create temporary directory");
+        let path = directory.path().join("database.sqlite");
+        let database = Database::try_new(&path)
+            .await
+            .expect("open migrated database");
+        crate::testing::sequence_insert(&database, "sequence", 42)
+            .await
+            .expect("insert fixture");
+        let version = MIGRATOR.iter().next().expect("migration").version;
+        let updated = sqlx::query("UPDATE _sqlx_migrations SET checksum = X'00' WHERE version = ?")
+            .bind(version)
+            .execute(&database.pool)
+            .await
+            .expect("modify checksum");
+        assert_eq!(updated.rows_affected(), 1);
+        database.close().await;
+        let Err(Error::MigrationError(source)) = Database::try_new(&path).await else {
+            panic!("expected a migration error");
+        };
+        assert!(matches!(source.downcast_ref::<MigrateError>(),
+            Some(MigrateError::VersionMismatch(mismatch)) if *mismatch == version));
+        let database = Database::connect(&path).await.expect("reopen database");
+        assert_eq!(
+            crate::testing::sequence_count(&database)
+                .await
+                .expect("count sequences"),
+            1
+        );
         database.close().await;
     }
 }
