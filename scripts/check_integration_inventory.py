@@ -29,6 +29,7 @@ EXPECTED_TESTS = {
     },
     "sqlite_integration": {
         "connection::creates_file_and_reconnects",
+        "fixture::keeps_databases_isolated",
         "migration::applies_migrations_once",
     },
 }

@@ -148,14 +148,7 @@ mod tests {
             let Error::BackendError(source) = error else {
                 panic!("unexpected error for {invalid:?}: {error:?}");
             };
-            let code = source
-                .downcast_ref::<sqlx::Error>()
-                .and_then(sqlx::Error::as_database_error)
-                .and_then(|error| error.code())
-                .expect("SQLite error code")
-                .parse::<i32>()
-                .expect("numeric result code");
-            assert_eq!(code & 0xff, SQLITE_CANTOPEN);
+            assert_sqlite_code(source.downcast_ref().expect("SQLx error"), SQLITE_CANTOPEN);
         }
         assert!(!parent.exists());
         let database = Database::connect(&directory.path().join("database.sqlite"))
@@ -287,41 +280,37 @@ mod tests {
         let Some(MigrateError::Execute(error)) = source.downcast_ref() else {
             panic!("expected a database error while initializing migration history");
         };
-        let code = error
-            .as_database_error()
-            .and_then(|error| error.code())
-            .and_then(|code| code.parse::<i32>().ok());
-        assert_eq!(code.map(|code| code & 0xff), Some(SQLITE_NOTADB));
+        assert_sqlite_code(error, SQLITE_NOTADB);
         assert_eq!(
             std::fs::read(path).expect("read original contents"),
             contents
         );
     }
 
-    #[sqlx::test]
-    #[cfg_attr(miri, ignore = "Miri cannot execute SQLite C code")]
-    async fn rejects_changed_migration_checksum() {
-        let directory = tempfile::tempdir().expect("create temporary directory");
-        let path = directory.path().join("database.sqlite");
-        let database = Database::try_new(&path)
-            .await
-            .expect("open migrated database");
-        crate::testing::sequence_insert(&database, "sequence", 42)
-            .await
-            .expect("insert fixture");
-        let version = MIGRATOR.iter().next().expect("migration").version;
-        let updated = sqlx::query("UPDATE _sqlx_migrations SET checksum = X'00' WHERE version = ?")
+    fn assert_sqlite_code(error: &sqlx::Error, expected: i32) {
+        let code = error
+            .as_database_error()
+            .and_then(|error| error.code())
+            .expect("SQLite error code")
+            .parse::<i32>()
+            .expect("numeric result code");
+        assert_eq!(code & 0xff, expected, "{error}");
+    }
+
+    async fn migration_history_error(statement: &'static str, version: i64) -> MigrateError {
+        let (_directory, path, database) = crate::testing::new_sequence_fixture("sequence").await;
+        let updated = sqlx::query(statement)
             .bind(version)
             .execute(&database.pool)
             .await
-            .expect("modify checksum");
+            .expect("modify migration history");
         assert_eq!(updated.rows_affected(), 1);
         database.close().await;
-        let Err(Error::MigrationError(source)) = Database::try_new(&path).await else {
-            panic!("expected a migration error");
+
+        let result = Database::try_new(&path).await;
+        let Err(Error::MigrationError(source)) = result else {
+            panic!("expected a migration error, got {result:?}");
         };
-        assert!(matches!(source.downcast_ref::<MigrateError>(),
-            Some(MigrateError::VersionMismatch(mismatch)) if *mismatch == version));
         let database = Database::connect(&path).await.expect("reopen database");
         assert_eq!(
             crate::testing::sequence_count(&database)
@@ -330,5 +319,132 @@ mod tests {
             1
         );
         database.close().await;
+        *source
+            .downcast::<MigrateError>()
+            .expect("SQLx migration error")
+    }
+
+    #[sqlx::test]
+    #[cfg_attr(miri, ignore = "Miri cannot execute SQLite C code")]
+    async fn rejects_changed_migration_checksum() {
+        let version = MIGRATOR.iter().next().expect("migration").version;
+        let error = migration_history_error(
+            "UPDATE _sqlx_migrations SET checksum = X'00' WHERE version = ?",
+            version,
+        )
+        .await;
+        assert!(
+            matches!(error, MigrateError::VersionMismatch(v) if v == version),
+            "expected version {version}, got {error:?}"
+        );
+    }
+
+    #[sqlx::test]
+    #[cfg_attr(miri, ignore = "Miri cannot execute SQLite C code")]
+    async fn rejects_dirty_migration() {
+        let version = MIGRATOR.iter().next().expect("migration").version;
+        let error = migration_history_error(
+            "UPDATE _sqlx_migrations SET success = 0 WHERE version = ?",
+            version,
+        )
+        .await;
+        assert!(
+            matches!(error, MigrateError::Dirty(v) if v == version),
+            "expected version {version}, got {error:?}"
+        );
+    }
+
+    #[sqlx::test]
+    #[cfg_attr(miri, ignore = "Miri cannot execute SQLite C code")]
+    async fn rejects_unknown_migration_version() {
+        let version = MIGRATOR.iter().last().expect("migration").version + 1;
+        let error = migration_history_error(
+            "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+             VALUES (?, 'unknown', 1, X'00', 0)",
+            version,
+        )
+        .await;
+        assert!(
+            matches!(error, MigrateError::VersionMissing(v) if v == version),
+            "expected version {version}, got {error:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    mod read_only {
+        use std::fs::{OpenOptions, Permissions, set_permissions};
+        use std::io::ErrorKind;
+        use std::os::unix::fs::PermissionsExt;
+
+        use super::*;
+        use crate::testing::{sequence_count, sequence_insert};
+
+        const SQLITE_READONLY: i32 = 8;
+
+        fn make_read_only(path: &Path) -> Option<Permissions> {
+            let original = path.metadata().expect("read file metadata").permissions();
+            set_permissions(path, Permissions::from_mode(0o400)).expect("make file read-only");
+            match OpenOptions::new().read(true).write(true).open(path) {
+                Err(error) if error.kind() == ErrorKind::PermissionDenied => Some(original),
+                Err(error) => panic!("unexpected error probing write access to {path:?}: {error}"),
+                Ok(_) => {
+                    set_permissions(path, original).expect("restore file permissions");
+                    assert!(
+                        std::env::var("CI").as_deref() != Ok("true"),
+                        "Run read-only tests without privileges that bypass mode 0400"
+                    );
+                    eprintln!("Skipping read-only test because mode 0400 allows writes here");
+                    None
+                }
+            }
+        }
+
+        #[sqlx::test]
+        #[cfg_attr(miri, ignore = "Miri cannot execute SQLite C code")]
+        async fn opens_read_only_database_but_rejects_writes() {
+            let (_directory, path, database) =
+                crate::testing::new_sequence_fixture("sequence").await;
+            database.close().await;
+            let Some(original) = make_read_only(&path) else {
+                return;
+            };
+
+            let database = Database::connect(&path)
+                .await
+                .expect("reopen read-only database");
+            assert_eq!(sequence_count(&database).await.expect("read database"), 1);
+            let error = sequence_insert(&database, "another", 43)
+                .await
+                .expect_err("read-only database");
+            let Error::BackendError(source) = error else {
+                panic!("expected backend error, got {error:?}");
+            };
+            assert_sqlite_code(source.downcast_ref().expect("SQLx error"), SQLITE_READONLY);
+            assert_eq!(sequence_count(&database).await.expect("read database"), 1);
+            database.close().await;
+            set_permissions(&path, original).expect("restore file permissions");
+        }
+
+        #[sqlx::test]
+        #[cfg_attr(miri, ignore = "Miri cannot execute SQLite C code")]
+        async fn rejects_migrations_on_read_only_database() {
+            let directory = tempfile::tempdir().expect("create temporary directory");
+            let path = directory.path().join("database.sqlite");
+            let database = Database::connect(&path).await.expect("open database");
+            database.close().await;
+            let Some(original) = make_read_only(&path) else {
+                return;
+            };
+
+            let result = Database::try_new(&path).await;
+            let Err(Error::MigrationError(source)) = result else {
+                panic!("expected a migration error, got {result:?}");
+            };
+            let Some(MigrateError::Execute(error)) = source.downcast_ref() else {
+                panic!("expected an error creating migration history, got {source:?}");
+            };
+            assert_sqlite_code(error, SQLITE_READONLY);
+            set_permissions(&path, original).expect("restore file permissions");
+        }
     }
 }

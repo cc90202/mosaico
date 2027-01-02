@@ -121,15 +121,34 @@ class IntegrationInventoryTests(unittest.TestCase):
             "facade_topic::topic_creation_and_session_finalize_serialize",
         )
 
-    def test_rejects_missing_or_misplaced_sqlite_test(self):
-        test = "connection::creates_file_and_reconnects"
-        self.listings["/work/integration"].add(test)
-        with self.assertRaisesRegex(SystemExit, "integration contains misplaced tests"):
-            self.check()
-        self.listings["/work/integration"].remove(test)
-        self.listings["/work/sqlite_integration"].remove(test)
-        with self.assertRaisesRegex(SystemExit, "sqlite_integration is missing tests"):
-            self.check()
+    def test_rejects_missing_sqlite_tests(self):
+        executable = "/work/sqlite_integration"
+        for test in (
+            "connection::creates_file_and_reconnects",
+            "fixture::keeps_databases_isolated",
+            "migration::applies_migrations_once",
+        ):
+            remaining = self.listings[executable] - {test}
+            with self.subTest(test=test), patch.dict(self.listings, {executable: remaining}):
+                with self.assertRaises(SystemExit) as failure:
+                    self.check()
+                self.assertEqual(
+                    str(failure.exception), f"sqlite_integration is missing tests: {test}"
+                )
+
+    def test_rejects_misplaced_tests_across_sqlite_boundary(self):
+        for suite, test in (
+            ("integration", "fixture::keeps_databases_isolated"),
+            ("postgres_integration", "fixture::keeps_databases_isolated"),
+            ("sqlite_integration", "concurrent::test_stress_many_sequences_in_parallel"),
+            ("sqlite_integration", "health::test_readiness_follows_database"),
+        ):
+            executable = f"/work/{suite}"
+            misplaced = self.listings[executable] | {test}
+            with self.subTest(suite=suite, test=test), patch.dict(self.listings, {executable: misplaced}):
+                with self.assertRaises(SystemExit) as failure:
+                    self.check()
+                self.assertEqual(str(failure.exception), f"{suite} contains misplaced tests: {test}")
 
     def test_rejects_postgres_test_in_contract_suite(self):
         self.listings["/work/integration"].add("health::test_readiness_follows_database")
