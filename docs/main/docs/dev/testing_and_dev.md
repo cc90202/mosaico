@@ -90,6 +90,16 @@ The daemon tests need a PostgreSQL database. The following command starts a Post
 
 The contract suite tests behavior shared by all database backends, and each backend suite tests behavior specific to that backend. See the [integration tests guide](https://github.com/mosaico-labs/mosaico/tree/main/mosaicod/tests) for package selection and shared fixtures.
 
+Building bundled SQLite requires a C compiler and an archiver. This applies to the standalone SQLite adapter, `scripts/check_db_boundary.py`, workspace tests and Clippy checks with `--all-targets`.
+
+The SQLite unit and integration tests run without a PostgreSQL server or a running daemon:
+
+```bash
+cd mosaicod
+cargo build -p mosaicod-db-sqlite --features sqlite
+cargo test -p mosaicod-db-sqlite -p tests-sqlite
+```
+
 ### Linting
 
 Before opening a pull request, run the checks listed in [Checks to run locally before opening a PR](https://github.com/mosaico-labs/mosaico/blob/main/CONTRIBUTING.md#checks-to-run-locally-before-opening-a-pr). They are the same checks CI runs.

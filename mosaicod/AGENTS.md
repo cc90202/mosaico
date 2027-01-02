@@ -8,6 +8,7 @@ Run from `mosaicod/`. The checks to run before opening a PR, the same ones CI ru
 
 - The binary enables `postgres` by default. When selecting individual packages that depend on `mosaicod-db`, pass `--features mosaicod-db/postgres`.
 - When testing the selector on its own, run `cargo test -p mosaicod-db --features mosaicod-db/postgres,mosaicod-db/testing` to include the database test harness.
+- Build the standalone SQLite adapter with `cargo build -p mosaicod-db-sqlite --features sqlite` and test it with `cargo test -p mosaicod-db-sqlite -p tests-sqlite`. These tests run without PostgreSQL. Building bundled SQLite requires a C compiler and an archiver, including for `../scripts/check_db_boundary.py`, workspace tests and workspace Clippy with `--all-targets`.
 - `cargo test` needs Postgres and `DATABASE_URL`: database tests create a throwaway database each. `../scripts/tests --mosaicod` sets everything up and checks the compiled integration suites before running tests.
 - Run the daemon: start `docker/devel`, `cp env.devel .env` (the daemon loads `.env` from the working directory, and needs the database and store settings), then `cargo run -- server`. It listens on 6726, the default port of the SDK and CLI. Other subcommands: `cleanup`, `store-optimizer`, `ps`, `api-key`, `hook`.
 
@@ -26,6 +27,7 @@ Internal crates live in `crates/`, the binary in `bin/mosaicod`, cross-crate int
 | `mosaicod-db-test-macros` | Test attribute for an isolated, migrated database. |
 | `mosaicod-db-model` | Database records and their conversions to domain types. |
 | `mosaicod-db-postgres` | PostgreSQL via sqlx: queries in `src/sql/pg_queries/`, migrations in `migrations/`. |
+| `mosaicod-db-sqlite` | Standalone SQLite adapter via sqlx. |
 | `mosaicod-store`, `mosaicod-rw` | Object store wrapper, Parquet chunk read/write. |
 | `mosaicod-query-model` | Filter predicates, operators and validation shared by the protocol converters and query backends. |
 | `mosaicod-query` | Executes time series queries with DataFusion. |
@@ -72,9 +74,9 @@ Don't put logic in the gRPC crates that belongs in the facade, and inject depend
 
 ## Tests
 
-- Unit tests: `#[cfg(test)] mod tests` at the bottom of the source file. Use `#[db::testing::test]` when a database is needed outside the adapter, `#[sqlx::test]` with its migrator inside the adapter, and `#[tokio::test]` otherwise.
-- The weekly `miri` workflow runs the unit tests under Miri. A test that cannot run under Miri gets `#[cfg_attr(miri, ignore = "...")]` with the reason: every database test, because sqlx calls `getpwuid_r`, which Miri does not emulate, and every test that executes code compiled from C, such as aws-lc through the HTTP client.
-- Integration tests: `tests/contract/tests/` for tests shared by all backends, `tests/postgres/tests/` for tests that require PostgreSQL, and `tests/support/src/` for fixtures shared by the suites. The suites enable the support crate's `testing` feature through their dev-dependencies. See `tests/README.md` for the layout and commands.
+- Unit tests: `#[cfg(test)] mod tests` at the bottom of the source file. Use `#[db::testing::test]` when a database is needed through the selector, `#[sqlx::test]` with its migrator inside the PostgreSQL adapter, and zero-argument `#[sqlx::test]` with a temporary file inside the SQLite adapter. Use `#[tokio::test]` otherwise.
+- The weekly `miri` workflow runs the unit tests under Miri. A test that cannot run under Miri gets `#[cfg_attr(miri, ignore = "...")]` with the reason. This applies to PostgreSQL tests because sqlx calls `getpwuid_r`, which Miri does not emulate. It also applies to every test that runs code compiled from C, such as SQLite or aws-lc through the HTTP client.
+- Integration tests: `tests/contract/tests/` for tests shared by all backends, `tests/postgres/tests/` for PostgreSQL, `tests/sqlite/tests/` for standalone SQLite, and `tests/support/src/` for shared daemon fixtures. The contract and PostgreSQL suites enable the support crate's `testing` feature through their dev-dependencies. See `tests/README.md` for the layout and commands.
 - Test helpers in library crates sit behind `#[cfg(any(test, feature = "testing"))]`.
 - Config is a process-wide `OnceLock`: in tests use `mosaicod_config::testing::load()`.
 

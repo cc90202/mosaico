@@ -270,11 +270,13 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-it
 cargo deny --all-features --locked check bans licenses sources
 ```
 
+- Install a C compiler and an archiver to build bundled SQLite for the database boundary checks, workspace tests and Clippy with `--all-targets`
 - Install `cargo deny` with `cargo install --locked cargo-deny`
 - Format with `cargo +nightly fmt`: `rustfmt.toml` groups the imports with an option that stable rustfmt ignores
-- `check_db_boundary.py` checks that database dependencies stay behind the selector and the daemon builds with exactly one backend
+- `check_db_boundary.py` checks that production database dependencies stay behind the selector and the daemon builds with exactly one backend. It also checks the standalone SQLite adapter and its integration suite, which depends directly on that adapter for tests
 - The `cargo lint` alias is only a subset of these checks, not a replacement
 - `cargo doc` fails on any warning, private items included, so every intra-doc link must resolve
+- For changes to the SQLite adapter, also check its feature-gated API with `RUSTDOCFLAGS="-D warnings" cargo doc -p mosaicod-db-sqlite --features sqlite --no-deps --document-private-items`
 
 **Python SDK and CLI**, from `sdk/python/`:
 

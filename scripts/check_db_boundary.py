@@ -1,12 +1,14 @@
-"""Check the daemon's database dependency and feature boundary."""
+"""Check the daemon's database boundary and the standalone SQLite builds."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 WORKSPACE = Path(__file__).resolve().parents[1] / "mosaicod"
 ADAPTER = "mosaicod-db-postgres"
+SQLITE_ADAPTER = "mosaicod-db-sqlite"
 SELECTOR = "mosaicod-db"
 TEST_SUPPORT = "mosaicod-test-support"
 MISSING_BACKEND = (
@@ -24,7 +26,21 @@ def forbidden_dependencies(metadata):
             dependency_name = dependency["name"]
             if dependency_name == ADAPTER and name != SELECTOR:
                 errors.append(f"{name} depends on {dependency_name}")
-            if name != ADAPTER and (
+            if dependency_name == SQLITE_ADAPTER and not (
+                name == "tests-sqlite"
+                and dependency["kind"] == "dev"
+                and not dependency["optional"]
+                and dependency["rename"] is None
+                and dependency["target"] is None
+                and not dependency["uses_default_features"]
+                and dependency["features"] == ["testing"]
+            ):
+                errors.append(
+                    f"Invalid {dependency_name} dependency in {name}. Only tests-sqlite "
+                    "may declare it as an unconditional, nonoptional, unrenamed "
+                    "dev-dependency with defaults disabled and only the testing feature."
+                )
+            if name not in (ADAPTER, SQLITE_ADAPTER) and (
                 dependency_name == "sqlx" or dependency_name.startswith("sqlx-")
             ):
                 errors.append(f"{name} depends on {dependency_name}")
@@ -46,18 +62,32 @@ def forbidden_dependencies(metadata):
 def graph_errors(tree, *, workspace=False):
     """Check production packages and features in a cargo tree listing."""
     adapters = set()
+    packages = set()
     errors = []
     for line in tree.splitlines():
         if not line.strip():
             continue
         package, _, features = line.partition("|")
         name = package.split()[0]
+        packages.add(name)
         if name.startswith("mosaicod-db-") and name not in (
             "mosaicod-db-model",
             "mosaicod-db-test-macros",
         ):
             adapters.add(name)
         enabled = features.removesuffix(" (*)").split(",")
+        if (
+            name in ("sqlx-sqlite", "libsqlite3-sys")
+            or (name == SQLITE_ADAPTER and "sqlite" in enabled)
+            or (
+                (name == "sqlx" or name.startswith("sqlx-"))
+                and any(
+                    feature.startswith("sqlite") or feature in ("_sqlite", "sqlx-sqlite")
+                    for feature in enabled
+                )
+            )
+        ):
+            errors.append(f"{name} enables SQLite in the production graph")
         if (
             name in adapters or name in (SELECTOR, TEST_SUPPORT)
         ) and "testing" in enabled:
@@ -66,6 +96,8 @@ def graph_errors(tree, *, workspace=False):
             errors.append(f"{name} is in the production graph")
     if not workspace and adapters != {ADAPTER}:
         errors.append(f"expected only {ADAPTER}, found {sorted(adapters)}")
+    if not workspace and "sqlx-postgres" not in packages:
+        errors.append("PostgreSQL driver is missing from the production graph")
     return errors
 
 
@@ -79,6 +111,7 @@ def cargo(*args, capture=False, check=True):
         cwd=WORKSPACE,
         text=True,
         capture_output=capture,
+        env={**os.environ, "SQLX_OFFLINE": "true"},
     )
     if check and result.returncode:
         if capture:
@@ -101,6 +134,8 @@ def main():
     require_clean(forbidden_dependencies(json.loads(metadata.stdout)))
 
     cargo("check", "--locked", "--bin", "mosaicod")
+    cargo("check", "--locked", "-p", SQLITE_ADAPTER, "--features", "sqlite", "--all-targets")
+    cargo("check", "--locked", "-p", "tests-sqlite", "--all-targets")
     tree_args = (
         "tree", "--locked", "--edges", "normal,build",
         "--prefix", "none", "--format", "{p}|{f}",

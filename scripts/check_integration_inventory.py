@@ -27,6 +27,9 @@ EXPECTED_TESTS = {
         "facade_topic::topic_creation_and_session_finalize_serialize",
         "health::test_readiness_follows_database",
     },
+    "sqlite_integration": {
+        "connection::creates_file_and_reconnects",
+    },
 }
 
 

@@ -1,0 +1,22 @@
+[package]
+name = "tests-sqlite"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+license.workspace = true
+autotests = false
+
+[[test]]
+name = "sqlite_integration"
+path = "tests/main.rs"
+
+[dev-dependencies]
+mosaicod-db-sqlite = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+
+[lints]
+workspace = true

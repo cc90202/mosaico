@@ -9,12 +9,13 @@ tests/
 ├── data/       # TLS certificates shared with the SDK and development scripts
 ├── contract/   # Contract suite (Cargo package tests)
 ├── postgres/   # PostgreSQL-specific suite (Cargo package tests-postgres)
+├── sqlite/     # Standalone SQLite suite (Cargo package tests-sqlite)
 └── support/    # Shared fixtures (Cargo package mosaicod-test-support)
 ```
 
 Each suite links its tests into a single binary. Declare every new test file as a module in the suite's `tests/main.rs` so that Cargo compiles it. Keep backend-specific tests in their backend's package.
 
-The `support` crate contains the helpers shared by the suites, including the Flight server, client, and health service fixtures. Enable its `testing` feature only through a test suite's dev-dependencies. The contract-specific helpers are in `contract/tests/helpers/`.
+The `support` crate contains the helpers shared by the contract and PostgreSQL suites, including Flight server, client, and health service fixtures. Enable its `testing` feature only through a test suite's dev-dependencies. The contract-specific helpers are in `contract/tests/helpers/`.
 
 ## Running the tests
 
@@ -31,3 +32,11 @@ cargo test -p tests --features mosaicod-db/postgres auth::
 ```
 
 Select the same backend for both packages. The `mosaicod` binary enables PostgreSQL by default, and `./scripts/tests --mosaicod` from the repository root runs the unit and integration suites. The script checks the compiled integration suites for required tests in their intended packages before running them.
+
+Run the standalone SQLite adapter and suite independently with a C compiler and archiver, without PostgreSQL or a daemon:
+
+```bash
+cargo test -p mosaicod-db-sqlite -p tests-sqlite
+```
+
+The suite enables the adapter's `testing` feature and creates a temporary database file for each test.

@@ -12,6 +12,7 @@ from unittest.mock import call, patch
 
 from check_db_boundary import (
     MISSING_BACKEND,
+    SQLITE_ADAPTER,
     TEST_SUPPORT,
     WORKSPACE,
     cargo,
@@ -25,7 +26,20 @@ from check_integration_inventory import EXPECTED_TESTS, check_inventory
 INTEGRATION_SUITES = {
     "tests": ("contract", "integration"),
     "tests-postgres": ("postgres", "postgres_integration"),
+    "tests-sqlite": ("sqlite", "sqlite_integration"),
 }
+POSTGRES_SUITES = {"tests", "tests-postgres"}
+
+
+def tree_entries(tree):
+    entries = {}
+    for line in tree.splitlines():
+        if line.strip():
+            package, _, features = line.partition("|")
+            entries.setdefault(package.split()[0], set()).update(
+                filter(None, features.removesuffix(" (*)").split(","))
+            )
+    return entries
 
 
 def cargo_metadata():
@@ -107,6 +121,16 @@ class IntegrationInventoryTests(unittest.TestCase):
             "facade_topic::topic_creation_and_session_finalize_serialize",
         )
 
+    def test_rejects_missing_or_misplaced_sqlite_test(self):
+        test = "connection::creates_file_and_reconnects"
+        self.listings["/work/integration"].add(test)
+        with self.assertRaisesRegex(SystemExit, "integration contains misplaced tests"):
+            self.check()
+        self.listings["/work/integration"].remove(test)
+        self.listings["/work/sqlite_integration"].remove(test)
+        with self.assertRaisesRegex(SystemExit, "sqlite_integration is missing tests"):
+            self.check()
+
     def test_rejects_postgres_test_in_contract_suite(self):
         self.listings["/work/integration"].add("health::test_readiness_follows_database")
         with self.assertRaises(SystemExit) as failure:
@@ -163,6 +187,7 @@ class DependencyBoundaryTests(unittest.TestCase):
                     "name": "mosaicod-db-postgres",
                     "dependencies": [{"name": "sqlx"}, {"name": "sqlx-core"}],
                 },
+                {"name": SQLITE_ADAPTER, "dependencies": [{"name": "sqlx"}]},
                 {
                     "name": "mosaicod-db",
                     "dependencies": [{"name": "mosaicod-db-postgres"}],
@@ -217,6 +242,35 @@ class DependencyBoundaryTests(unittest.TestCase):
             ["mosaicod-facade depends on mosaicod-db-postgres"],
         )
 
+    def test_only_sqlite_suite_may_depend_on_sqlite_adapter(self):
+        dependency = {
+            "name": SQLITE_ADAPTER, "kind": "dev", "optional": False,
+            "rename": None, "target": None, "uses_default_features": False,
+            "features": ["testing"],
+        }
+        cases = (
+            ("tests-sqlite", {}, True),
+            ("mosaicod-db", {}, False),
+            ("tests-sqlite", {"kind": "build"}, False),
+            ("tests-sqlite", {"kind": None}, False),
+            ("tests-sqlite", {"optional": True}, False),
+            ("tests-sqlite", {"rename": "database"}, False),
+            ("tests-sqlite", {"target": "cfg(unix)"}, False),
+            ("tests-sqlite", {"uses_default_features": True}, False),
+            ("tests-sqlite", {"features": ["sqlite"]}, False),
+        )
+        for name, changes, allowed in cases:
+            with self.subTest(name=name, changes=changes):
+                metadata = {"packages": [
+                    {"name": name, "dependencies": [{**dependency, **changes}]},
+                ]}
+                expected = [] if allowed else [
+                    f"Invalid {SQLITE_ADAPTER} dependency in {name}. Only tests-sqlite "
+                    "may declare it as an unconditional, nonoptional, unrenamed "
+                    "dev-dependency with defaults disabled and only the testing feature."
+                ]
+                self.assertEqual(forbidden_dependencies(metadata), expected)
+
     def test_support_is_only_a_development_dependency(self):
         for kind in (None, "build", "dev"):
             with self.subTest(kind=kind):
@@ -264,6 +318,7 @@ class ProductionGraphTests(unittest.TestCase):
 mosaicod-db v0.10.0 (/work/mosaicod-db)|postgres
 mosaicod-db-model v0.10.0 (/work/mosaicod-db-model)|
 mosaicod-db-postgres v0.10.0 (/work/mosaicod-db-postgres)|
+sqlx-postgres v0.9.1|
 """
 
     def test_accepts_one_adapter(self):
@@ -294,6 +349,22 @@ mosaicod-db-postgres v0.10.0 (/work/mosaicod-db-postgres)|
             f"{TEST_SUPPORT} v0.10.0|\n"
         )
         self.assertEqual(graph_errors(tree, workspace=True), [])
+
+    def test_rejects_sqlite_driver_and_features(self):
+        for name, features in (
+            (SQLITE_ADAPTER, "sqlite"), ("sqlx-sqlite", ""),
+            ("libsqlite3-sys", "bundled"), ("sqlx", "sqlite-bundled"),
+            ("sqlx-macros-core", "_sqlite"), ("sqlx", "sqlx-sqlite"),
+        ):
+            for workspace in (False, True):
+                with self.subTest(name=name, features=features, workspace=workspace):
+                    errors = graph_errors(self.graph + f"{name} v0.9.1|{features}\n",
+                                          workspace=workspace)
+                    self.assertIn(f"{name} enables SQLite in the production graph", errors)
+
+    def test_rejects_missing_postgres_driver(self):
+        tree = self.graph.replace("sqlx-postgres v0.9.1|\n", "")
+        self.assertEqual(graph_errors(tree), ["PostgreSQL driver is missing from the production graph"])
 
     def test_binary_rejects_test_dependencies(self):
         for package in ("mosaicod-db-test-macros", TEST_SUPPORT):
@@ -388,14 +459,17 @@ class WorkspaceIntegrationTests(unittest.TestCase):
                     for dep in package["dependencies"]
                     if dep["name"] == TEST_SUPPORT
                 ]
-                self.assertEqual(len(support_deps), 1)
-                self.assertIn("testing", support_deps[0]["features"])
+                if name in POSTGRES_SUITES:
+                    self.assertEqual(len(support_deps), 1)
+                    self.assertIn("testing", support_deps[0]["features"])
+                else:
+                    self.assertEqual(support_deps, [])
         consumers = {
             package["name"]
             for package in self.packages.values()
             if any(dep["name"] == TEST_SUPPORT for dep in package["dependencies"])
         }
-        self.assertEqual(consumers, set(INTEGRATION_SUITES))
+        self.assertEqual(consumers, POSTGRES_SUITES)
 
     def test_support_fixtures_are_optional_and_disabled_by_default(self):
         support = self.packages[TEST_SUPPORT]
@@ -415,25 +489,45 @@ class WorkspaceIntegrationTests(unittest.TestCase):
         self.assertLessEqual(enabled_dependencies, set(support["features"]["testing"]))
 
     def test_integration_suites_resolve_postgres_independently(self):
-        for name in INTEGRATION_SUITES:
+        for name in POSTGRES_SUITES:
             with self.subTest(package=name):
                 tree = cargo(
-                    "tree", "--locked", "-p", name, "--edges", "normal,dev",
+                    "tree", "--locked", "-p", name, "--edges", "normal,build,dev",
                     "--features", "mosaicod-db/postgres", "--prefix", "none",
                     "--format", "{p}|{f}", capture=True,
                 )
-                entries = {}
-                for line in tree.stdout.splitlines():
-                    if not line.strip():
-                        continue
-                    package_name, _, features = line.partition("|")
-                    entries.setdefault(package_name.split()[0], set()).update(
-                        features.removesuffix(" (*)").split(",")
-                    )
+                entries = tree_entries(tree.stdout)
                 self.assertLessEqual({"postgres", "testing"}, entries["mosaicod-db"])
                 self.assertIn("mosaicod-db-postgres", entries)
+                self.assertFalse(
+                    {SQLITE_ADAPTER, "sqlx-sqlite", "libsqlite3-sys"} & entries.keys()
+                )
                 self.assertIn("testing", entries[TEST_SUPPORT])
                 self.assertEqual(INTEGRATION_SUITES.keys() & entries.keys(), {name})
+
+    def test_sqlite_adapter_has_no_features_or_dependencies_by_default(self):
+        tree = cargo(
+            "tree", "--locked", "-p", SQLITE_ADAPTER, "--edges", "normal,build",
+            "--prefix", "none", "--format", "{p}|{f}", capture=True,
+        )
+        self.assertEqual(tree_entries(tree.stdout), {SQLITE_ADAPTER: set()})
+
+    def test_sqlite_adapter_and_suite_resolve_independently(self):
+        for name, edges, features in (
+            (SQLITE_ADAPTER, "normal,build", ("--features", "sqlite")),
+            ("tests-sqlite", "normal,build,dev", ()),
+        ):
+            with self.subTest(package=name):
+                tree = cargo("tree", "--locked", "-p", name, "--edges", edges,
+                             *features, "--prefix", "none", "--format", "{p}|{f}", capture=True)
+                entries = tree_entries(tree.stdout)
+                self.assertIn("sqlite", entries[SQLITE_ADAPTER])
+                self.assertEqual("testing" in entries[SQLITE_ADAPTER], name == "tests-sqlite")
+                self.assertIn("sqlx-sqlite", entries)
+                self.assertIn("bundled", entries["libsqlite3-sys"])
+                self.assertFalse({"mosaicod", "mosaicod-db", "mosaicod-db-test-macros",
+                                  TEST_SUPPORT, "mosaicod-db-postgres", "sqlx-postgres",
+                                  "sqlx-mysql"} & entries.keys())
 
     def test_testing_feature_alone_does_not_select_an_adapter(self):
         tree = cargo(
@@ -446,6 +540,7 @@ class WorkspaceIntegrationTests(unittest.TestCase):
         }
         self.assertIn("mosaicod-db-test-macros", packages)
         self.assertNotIn("mosaicod-db-postgres", packages)
+        self.assertNotIn(SQLITE_ADAPTER, packages)
 
 
 class MacroConsumerIntegrationTests(unittest.TestCase):
@@ -498,6 +593,7 @@ class CargoDiagnosticTests(unittest.TestCase):
         self.assertEqual(run.call_args.args[0], ["cargo", "check", "--color", "never"])
         self.assertEqual(run.call_args.kwargs["cwd"], WORKSPACE)
         self.assertTrue(run.call_args.kwargs["text"])
+        self.assertEqual(run.call_args.kwargs["env"]["SQLX_OFFLINE"], "true")
 
     @patch("check_db_boundary.subprocess.run")
     def test_failed_cargo_command_preserves_exit_code_and_diagnostic(self, run):
@@ -592,6 +688,8 @@ class MainTests(unittest.TestCase):
                     "--no-deps", capture=True,
                 ),
                 call("check", "--locked", "--bin", "mosaicod"),
+                call("check", "--locked", "-p", SQLITE_ADAPTER, "--features", "sqlite", "--all-targets"),
+                call("check", "--locked", "-p", "tests-sqlite", "--all-targets"),
                 call(*tree_args, "--workspace", capture=True),
                 call("build", "--locked", "-p", "mosaicod", "--bin", "mosaicod"),
                 call(*tree_args, "-p", "mosaicod", capture=True),
